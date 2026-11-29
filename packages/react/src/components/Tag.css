@@ -7,9 +7,12 @@
    button, while a flat frame reads as information */
 .dd-tag {
   display: inline-block;
-  padding: 0 0.4rem;
+  padding: var(--dd-tag-py, 0) var(--dd-tag-px, 0.4rem);
   border: var(--dd-edge, var(--color-window-border, var(--border)));
-  background: var(--color-input-background, #fff);
+  background: var(--dd-tag-bg, var(--color-input-background, #fff));
+  background-size: var(--dd-tag-bg-size, auto);
+  animation: var(--dd-tag-animation, none);
+  box-shadow: var(--dd-tag-shadow, none);
   color: var(--color-text, var(--black));
   font-size: var(--dd-font-xs, 0.75rem);
   line-height: 1.5;
@@ -17,12 +20,13 @@
 
 /* The theme's iridescent surface; plain where a theme doesn't define it */
 .dd-tag--iridescent {
-  background: var(--dd-iridescent, var(--color-input-background, #fff));
-  background-size: var(--dd-iridescent-size, 100% 100%);
-  animation: var(--dd-iridescent-animation, none);
+  background: var(--dd-tag-bg, var(--dd-iridescent, var(--color-input-background, #fff)));
+  background-size: var(--dd-tag-bg-size, var(--dd-iridescent-size, 100% 100%));
+  animation: var(--dd-tag-animation, var(--dd-iridescent-animation, none));
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dd-tag,
   .dd-tag--iridescent {
     animation: none;
   }
