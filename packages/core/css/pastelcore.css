@@ -153,6 +153,23 @@ html[data-theme="pastelcore"] {
 
   --toggle-knob-gradient: var(--dd-iridescent);
 
+  /* Tags: "chunky pearl", a hard shadow on a slowly drifting pastel pearl */
+  --dd-tag-bg: linear-gradient(
+    115deg,
+    #d4f9f9 0%,
+    #e6defa 18%,
+    #fbdbe9 34%,
+    #fdf3c9 50%,
+    #d9f6e4 66%,
+    #dde6fd 82%,
+    #d4f9f9 100%
+  );
+  --dd-tag-bg-size: 400% 400%;
+  --dd-tag-py: 0.15rem;
+  --dd-tag-px: 0.6rem;
+  --dd-tag-animation: dd-pearl-drift 9s ease-in-out infinite alternate;
+  --dd-tag-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9), 2px 2px 0 var(--black, #1a1a1a);
+
   /* Control button icons */
   --btn-minimize-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><line x1='7' y1='30' x2='27' y2='30' style='stroke:rgb(61,45,51);stroke-width:7' /></svg>");
   --btn-fullscreen-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><rect width='30' height='30' x='10' y='10' style='fill:rgb(254,227,227);stroke-width:3;stroke:rgb(61,45,51)' /><line x1='9' y1='14' x2='41' y2='14' style='stroke:rgb(61,45,51);stroke-width:7' /></svg>");
@@ -202,6 +219,11 @@ html[data-theme="pastelcore"] {
   --window-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
   --color-terminal-bg: #111111;
   --color-terminal-fg: #ffd6d6;
+}
+
+@keyframes dd-pearl-drift {
+  0%   { background-position: 0% 40%; }
+  100% { background-position: 100% 60%; }
 }
 
 @keyframes shimmer {
