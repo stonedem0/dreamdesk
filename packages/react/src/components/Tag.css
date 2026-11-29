@@ -6,7 +6,9 @@
 /* Flat on purpose: in this style raised (bevelled) means pressable, like a
    button, while a flat frame reads as information */
 .dd-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dd-tag-gap, 0.35rem);
   padding: var(--dd-tag-py, 0) var(--dd-tag-px, 0.4rem);
   border: var(--dd-edge, var(--color-window-border, var(--border)));
   background: var(--dd-tag-bg, var(--color-input-background, #fff));
@@ -18,6 +20,21 @@
   line-height: 1.5;
 }
 
+/* A little twinkling star before the label. Hidden unless a theme turns it on
+   (--dd-tag-sparkle-display: inline-block); its fill is --dd-tag-sparkle-fill. */
+.dd-tag-sparkle {
+  display: var(--dd-tag-sparkle-display, none);
+  flex: none;
+}
+
+.dd-tag-sparkle path {
+  fill: var(--dd-tag-sparkle-fill, #fde3a6);
+  stroke: var(--dd-tag-sparkle-stroke, var(--black, #1a1a1a));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: var(--dd-tag-sparkle-animation, none);
+}
+
 /* The theme's iridescent surface; plain where a theme doesn't define it */
 .dd-tag--iridescent {
   background: var(--dd-tag-bg, var(--dd-iridescent, var(--color-input-background, #fff)));
@@ -27,7 +44,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dd-tag,
-  .dd-tag--iridescent {
+  .dd-tag--iridescent,
+  .dd-tag-sparkle path {
     animation: none;
   }
 }

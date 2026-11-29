@@ -168,7 +168,9 @@ html[data-theme="pastelcore"] {
   --dd-tag-py: 0.15rem;
   --dd-tag-px: 0.6rem;
   --dd-tag-animation: dd-pearl-drift 9s ease-in-out infinite alternate;
-  --dd-tag-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9), 2px 2px 0 var(--black, #1a1a1a);
+  --dd-tag-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9), inset -1px -2px 0 rgba(0, 0, 0, 0.16);
+  --dd-tag-sparkle-display: inline-block;
+  --dd-tag-sparkle-animation: dd-sparkle-twinkle 1.8s ease-in-out infinite;
 
   /* Control button icons */
   --btn-minimize-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><line x1='7' y1='30' x2='27' y2='30' style='stroke:rgb(61,45,51);stroke-width:7' /></svg>");
@@ -220,6 +222,18 @@ html[data-theme="pastelcore"] {
   --color-terminal-bg: #111111;
   --color-terminal-fg: #ffd6d6;
 }
+
+@keyframes dd-sparkle-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(0.6) rotate(20deg); }
+}
+
+/* Each tag in a row gets the next palette colour for its sparkle */
+html[data-theme="pastelcore"] .dd-tag:nth-child(5n + 1) { --dd-tag-sparkle-fill: #aee0f8; }
+html[data-theme="pastelcore"] .dd-tag:nth-child(5n + 2) { --dd-tag-sparkle-fill: #d9cdf7; }
+html[data-theme="pastelcore"] .dd-tag:nth-child(5n + 3) { --dd-tag-sparkle-fill: #f2a5ab; }
+html[data-theme="pastelcore"] .dd-tag:nth-child(5n + 4) { --dd-tag-sparkle-fill: #c6efcf; }
+html[data-theme="pastelcore"] .dd-tag:nth-child(5n + 5) { --dd-tag-sparkle-fill: #fde3a6; }
 
 @keyframes dd-pearl-drift {
   0%   { background-position: 0% 40%; }
