@@ -2,7 +2,8 @@ import { type ReactNode, type CSSProperties } from "react";
 
 export interface ButtonProps {
   variant?: "primary" | "ghost" | "help" | "basic" | "iridescent" | "secondary" | "danger" | "success" | "warning" | "info";
-  size?: "sm" | "md" | "lg";
+  /** `xs` is the size of Windows 98's dialog buttons (about 75 x 24): for wizards and dialogs. */
+  size?: "xs" | "sm" | "md" | "lg";
   disabled?: boolean;
   loading?: boolean;
   action?: string;

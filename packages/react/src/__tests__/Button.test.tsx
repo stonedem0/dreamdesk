@@ -23,6 +23,11 @@ describe("Button", () => {
     expect(screen.getByRole("button")).toHaveClass("btn--size-sm");
   });
 
+  it("has an xs size, for wizard and dialog buttons", () => {
+    render(<Button size="xs">Next &gt;</Button>);
+    expect(screen.getByRole("button")).toHaveClass("btn--size-xs");
+  });
+
   it("fires onClick when clicked", () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Click</Button>);
