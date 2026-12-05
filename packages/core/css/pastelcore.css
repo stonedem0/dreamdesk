@@ -175,6 +175,11 @@ html[data-theme="pastelcore"] {
   --btn-fullscreen-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><rect width='30' height='30' x='10' y='10' style='fill:rgb(254,227,227);stroke-width:3;stroke:rgb(61,45,51)' /><line x1='9' y1='14' x2='41' y2='14' style='stroke:rgb(61,45,51);stroke-width:7' /></svg>");
   --btn-close-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40px' height='40px' viewBox='0 0 40 40'><path d='M10,10 L30,30 M30,10 L10,30' stroke='rgb(61,45,51)' stroke-width='5' stroke-linecap='butt'/></svg>");
 
+  /* Disabled control icons: grey, with a white copy offset, as if stamped in */
+  --btn-minimize-icon-disabled: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><line x1='9.5' y1='32.5' x2='29.5' y2='32.5' style='stroke:rgb(255,255,255);stroke-width:7' /><line x1='7' y1='30' x2='27' y2='30' style='stroke:rgb(154,160,168);stroke-width:7' /></svg>");
+  --btn-fullscreen-icon-disabled: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><rect width='30' height='30' x='12.5' y='12.5' style='fill:none;stroke-width:3;stroke:rgb(255,255,255)' /><line x1='11.5' y1='16.5' x2='43.5' y2='16.5' style='stroke:rgb(255,255,255);stroke-width:7' /><rect width='30' height='30' x='10' y='10' style='fill:none;stroke-width:3;stroke:rgb(154,160,168)' /><line x1='9' y1='14' x2='41' y2='14' style='stroke:rgb(154,160,168);stroke-width:7' /></svg>");
+  --btn-close-icon-disabled: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40px' height='40px' viewBox='0 0 40 40'><path d='M12.5,12.5 L32.5,32.5 M32.5,12.5 L12.5,32.5' stroke='rgb(255,255,255)' stroke-width='5' stroke-linecap='butt'/><path d='M10,10 L30,30 M30,10 L10,30' stroke='rgb(154,160,168)' stroke-width='5' stroke-linecap='butt'/></svg>");
+
   /* Switch visuals */
   --toggle-slider-animation: var(--dd-iridescent-animation);
   --toggle-knob-animation: var(--dd-iridescent-animation);
@@ -295,6 +300,44 @@ html[data-theme="pastelcore"] .win-body {
 .pc-btn--disable {
   background-color: var(--pastel-orange);
   box-shadow: inset -2px 2px 1px #ffffff, inset 2px -2px 1px #f4b8a3;
+}
+
+/* Disabled: "stamped + soft edge". The face is almost the window colour, the
+   border goes grey, the bevel flattens, and the label or symbol is grey with a
+   white copy just below it, so the control sinks back instead of looking selected. */
+html[data-theme="pastelcore"] .btn.btn--disable,
+html[data-theme="pastelcore"] .btn:disabled {
+  opacity: 1;
+  filter: none;
+  background: #fbf4f6;
+  border-color: #a59a9e;
+  box-shadow: inset 1px 1px 0 #ffffff;
+  color: #9aa0a8;
+  text-shadow: 1px 1px 0 #ffffff;
+}
+
+html[data-theme="pastelcore"] .win-controls button[aria-disabled="true"],
+html[data-theme="pastelcore"] .dd-win-controls button[aria-disabled="true"] {
+  opacity: 1;
+  filter: none;
+  background-color: #fbf4f6;
+  border-color: #a59a9e;
+  box-shadow: inset 1px 1px 0 #ffffff;
+}
+
+html[data-theme="pastelcore"] .win-controls .btn--minimize[aria-disabled="true"],
+html[data-theme="pastelcore"] .dd-win-controls .dd-btn--minimize[aria-disabled="true"] {
+  background-image: var(--btn-minimize-icon-disabled, none);
+}
+
+html[data-theme="pastelcore"] .win-controls .btn--fullscreen[aria-disabled="true"],
+html[data-theme="pastelcore"] .dd-win-controls .dd-btn--fullscreen[aria-disabled="true"] {
+  background-image: var(--btn-fullscreen-icon-disabled, none);
+}
+
+html[data-theme="pastelcore"] .win-controls .btn--close[aria-disabled="true"],
+html[data-theme="pastelcore"] .dd-win-controls .dd-btn--close[aria-disabled="true"] {
+  background-image: var(--btn-close-icon-disabled, none);
 }
 
 .btn:hover:not(:disabled):not(.btn--disable) {
