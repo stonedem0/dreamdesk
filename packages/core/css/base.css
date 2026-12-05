@@ -324,6 +324,15 @@ body {
   .btn--loading::before { animation: none; }
 }
 
+/* The size of Windows 98's dialog buttons (about 75 x 25 at 12px). Sized the way the others are, in em, so it
+   scales with its font: the same sideways padding as them, half the height, and a minimum width that is about
+   six characters of its own text (not a fixed width). */
+.btn--size-xs {
+  min-width: 6.25em;
+  padding: 0.25em 1.1em;
+  font-size: var(--dd-font-xs, 0.75rem);
+}
+
 .btn--size-sm {
   min-width: 3rem;
   padding: 0.5em 1.1em;

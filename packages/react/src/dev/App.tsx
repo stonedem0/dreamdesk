@@ -869,16 +869,19 @@ export default function App() {
             <Slider label="Brightness:" defaultValue={80} showValue />
             <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
               <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <Button variant="primary" size="xs">Primary</Button>
                 <Button variant="primary" size="sm">Primary</Button>
                 <Button variant="primary" size="md">Primary</Button>
                 <Button variant="primary" size="lg">Primary</Button>
               </div>
               <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <Button variant="ghost" size="xs">Ghost</Button>
                 <Button variant="ghost" size="sm">Ghost</Button>
                 <Button variant="ghost" size="md">Ghost</Button>
                 <Button variant="ghost" size="lg">Ghost</Button>
               </div>
               <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <Button variant="help" size="xs">Help</Button>
                 <Button variant="help" size="sm">Help</Button>
                 <Button variant="help" size="md">Help</Button>
                 <Button variant="help" size="lg">Help</Button>
