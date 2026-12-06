@@ -10,7 +10,8 @@
   border-bottom: var(--dd-menubar-border-bottom, none);
   flex-shrink: 0;
   position: relative;
-  font-size: var(--dd-menu-font, 0.8rem);
+  /* The window's text size, as in Windows 98, where menus, toolbars and fields share one size */
+  font-size: var(--dd-menu-font, 0.875rem);
   user-select: none;
 }
 
