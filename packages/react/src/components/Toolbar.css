@@ -6,7 +6,7 @@
 /* Sizes: one set of numbers per size, so icon, label, button and separator stay in proportion */
 .dd-toolbar {
   --dd-toolbar-icon: 24px;
-  --dd-toolbar-label: 0.875rem; /* the menu bar's size */
+  --dd-toolbar-label: var(--dd-font-sm, 0.8rem); /* the menu bar's size */
   --dd-toolbar-btn-width: 52px;
   --dd-toolbar-btn-pad: 2px 5px;
   --dd-toolbar-sep: 38px;
@@ -65,7 +65,7 @@
 
 .dd-toolbar--sm {
   --dd-toolbar-icon: 18px;
-  --dd-toolbar-label: 0.75rem;
+  --dd-toolbar-label: 0.7rem;
   --dd-toolbar-btn-width: 44px;
   --dd-toolbar-btn-pad: 1px 3px;
   --dd-toolbar-sep: 30px;
@@ -73,7 +73,7 @@
 
 .dd-toolbar--lg {
   --dd-toolbar-icon: 32px;
-  --dd-toolbar-label: 0.9375rem;
+  --dd-toolbar-label: 0.875rem;
   --dd-toolbar-btn-width: 60px;
   --dd-toolbar-btn-pad: 3px 8px;
   --dd-toolbar-sep: 50px;
