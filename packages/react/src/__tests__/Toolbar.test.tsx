@@ -24,6 +24,34 @@ describe("Toolbar", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("comes in three sizes, md by default", () => {
+    const { container, rerender } = render(<Toolbar><ToolbarButton label="Back" /></Toolbar>);
+    const bar = () => container.querySelector(".dd-toolbar")!;
+    expect(bar().className).toBe("dd-toolbar");
+    rerender(<Toolbar size="sm"><ToolbarButton label="Back" /></Toolbar>);
+    expect(bar()).toHaveClass("dd-toolbar--sm");
+    rerender(<Toolbar size="lg"><ToolbarButton label="Back" /></Toolbar>);
+    expect(bar()).toHaveClass("dd-toolbar--lg");
+  });
+
+  it("sizes image icons to the toolbar: 18, 24 or 32 pixels", () => {
+    const { container, rerender } = render(<Toolbar size="sm"><ToolbarButton icon="/back.png" label="Back" /></Toolbar>);
+    const img = () => container.querySelector("img")!;
+    expect(img().getAttribute("width")).toBe("18");
+    rerender(<Toolbar><ToolbarButton icon="/back.png" label="Back" /></Toolbar>);
+    expect(img().getAttribute("width")).toBe("24");
+    rerender(<Toolbar size="lg"><ToolbarButton icon="/back.png" label="Back" /></Toolbar>);
+    expect(img().getAttribute("width")).toBe("32");
+  });
+
+  it("doesn't submit a form it sits in", () => {
+    const onSubmit = vi.fn((e: Event) => e.preventDefault());
+    render(<form onSubmit={onSubmit as never}><Toolbar><ToolbarButton label="Clear" /></Toolbar></form>);
+    fireEvent.click(screen.getByText("Clear"));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Clear").closest("button")).toHaveAttribute("type", "button");
+  });
+
   it("applies active class when active", () => {
     render(<Toolbar><ToolbarButton label="History" active /></Toolbar>);
     expect(screen.getByText("History").closest("button")).toHaveClass("dd-toolbar-btn--active");
