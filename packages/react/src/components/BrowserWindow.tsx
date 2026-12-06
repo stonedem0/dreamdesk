@@ -23,6 +23,8 @@ export interface BrowserWindowProps extends Omit<WindowProps, "children" | "scro
   refreshIcon?: string;
   homeIcon?: string;
   historyIcon?: string;
+  /** Toolbar size (see Toolbar): sm, md or lg. Default sm, which sits under the menu bar without towering over it */
+  toolbarSize?: "sm" | "md" | "lg";
   /** A MenuBar shown at the top, above the toolbar */
   menuBar?: ReactNode;
   children?: ReactNode;
@@ -46,6 +48,7 @@ export function BrowserWindow({
   refreshIcon = "↻",
   homeIcon = "⌂",
   historyIcon = "⊞",
+  toolbarSize = "sm",
   menuBar,
   children,
   className,
@@ -95,7 +98,7 @@ export function BrowserWindow({
         {menuBar}
 
         {/* Toolbar row */}
-        <Toolbar className="dd-browser-toolbar">
+        <Toolbar size={toolbarSize} className="dd-browser-toolbar">
           <ToolbarButton icon={backIcon}    label="Back"    disabled={!canGoBack}    onClick={onBack} />
           <ToolbarButton icon={forwardIcon} label="Forward" disabled={!canGoForward} onClick={onForward} />
           <ToolbarSeparator />
