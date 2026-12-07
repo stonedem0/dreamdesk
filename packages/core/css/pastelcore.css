@@ -120,6 +120,8 @@ html[data-theme="pastelcore"] {
   
   /* Visual Depth Tokens */
   --window-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  /* Dropdowns and the context menu float above a window, so a little deeper */
+  --dd-cm-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
   --window-header-shadow: inset -2px 2px 1px #f9f7ff, inset 2px -2px 1px var(--pasteclore-cyan-shadow);
   --dd-browser-sep-shadow: inset 0 1px 0 #f9f7ff, inset 0 -1px 0 #c0bfbf;
   --window-controls-button-shadow: inset -2px 2px 1px #ffffff, inset 2px -2px 1px #d9c4cc;
