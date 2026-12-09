@@ -43,6 +43,7 @@ export class Volume {
   private dirty = false;
   private saving: Promise<void> | null = null;
   private readonly errorListeners = new Set<(error: unknown) => void>();
+  private readonly savedListeners = new Set<() => void>();
   private unreadable: unknown = null;
 
   constructor(options: VolumeOptions) {
@@ -83,6 +84,12 @@ export class Volume {
   onSaveError(callback: (error: unknown) => void): () => void {
     this.errorListeners.add(callback);
     return () => { this.errorListeners.delete(callback); };
+  }
+
+  /** Called after each save that worked. Returns a function that stops it. */
+  onSaved(callback: () => void): () => void {
+    this.savedListeners.add(callback);
+    return () => { this.savedListeners.delete(callback); };
   }
 
   private async load(): Promise<void> {
@@ -137,6 +144,7 @@ export class Volume {
     if (!this.dirty) return;
     this.dirty = false;
     this.saving = this.backend.save(this.fs.serialize())
+      .then(() => { this.savedListeners.forEach((listener) => listener()); })
       .catch((error) => { this.dirty = true; this.report(error); })
       .finally(() => { this.saving = null; });
     await this.saving;

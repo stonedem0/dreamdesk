@@ -59,6 +59,7 @@ await c.mount();
 c.fs.writeFile("/readme.txt", "saved for real");
 
 c.onSaveError((error) => alert(`Couldn't save: ${error}`)); // full disk, storage off
+c.onSaved(() => console.log("saved"));
 addEventListener("pagehide", () => void c.flush());       // save before the tab goes
 ```
 

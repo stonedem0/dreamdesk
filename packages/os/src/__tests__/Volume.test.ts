@@ -175,6 +175,28 @@ describe("Volume: saving", () => {
     expect(a).toHaveLength(1);
   });
 
+  it("tells onSaved listeners after each save that worked, and not after one that failed", async () => {
+    let fail = false;
+    const backend = new MemoryBackend();
+    vi.spyOn(backend, "save").mockImplementation(async () => { if (fail) throw new Error("full"); });
+    const c = volume(backend);
+    await c.mount();
+    const saved = vi.fn();
+    const stop = c.onSaved(saved);
+    c.fs.writeFile("/a.txt", "1");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(saved).toHaveBeenCalledTimes(1);
+    fail = true;
+    c.fs.writeFile("/a.txt", "2");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(saved).toHaveBeenCalledTimes(1);
+    stop();
+    fail = false;
+    c.fs.writeFile("/a.txt", "3");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
   it("flush saves pending changes right away", async () => {
     const backend = new MemoryBackend();
     const c = volume(backend);
