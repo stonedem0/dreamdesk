@@ -1,4 +1,5 @@
 import type { VolumeBackend } from "./backends";
+import { isDiskFull, type DiskSpace } from "./space";
 import { VirtualFS } from "./VirtualFS";
 
 export type VolumeKind = "hard-disk" | "cd-rom" | "floppy";
@@ -47,6 +48,8 @@ export class Volume {
   private unreadable: unknown = null;
   /** The drive couldn't be read at all: nothing is saved, so its files aren't overwritten. */
   private frozen = false;
+  /** The last save failed because the browser's storage is full. */
+  private full = false;
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
@@ -70,6 +73,25 @@ export class Volume {
    */
   get loadError(): unknown {
     return this.unreadable;
+  }
+
+  /** True while the last save failed for lack of space; a save that works clears it. */
+  get diskFull(): boolean {
+    return this.full;
+  }
+
+  /** Whether what's written here lasts past the page: false on memory, and on a read-only volume. */
+  get saves(): boolean {
+    return !this.readOnly && this.backend.name !== "memory";
+  }
+
+  /** How much room the drive has; null when there's nothing to report or the browser won't say. */
+  async space(): Promise<DiskSpace | null> {
+    try {
+      return (await this.backend.space?.()) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Loads the files. Mounting again does nothing. */
@@ -141,6 +163,7 @@ export class Volume {
     } catch (error) {
       // The files are still in memory; the next change or flush tries again
       this.dirty = true;
+      this.full = isDiskFull(error);
       this.report(error);
     }
   }
@@ -158,8 +181,8 @@ export class Volume {
     if (!this.dirty) return;
     this.dirty = false;
     this.saving = this.backend.save(this.fs.serialize())
-      .then(() => { this.savedListeners.forEach((listener) => listener()); })
-      .catch((error) => { this.dirty = true; this.report(error); })
+      .then(() => { this.full = false; this.savedListeners.forEach((listener) => listener()); })
+      .catch((error) => { this.dirty = true; this.full = isDiskFull(error); this.report(error); })
       .finally(() => { this.saving = null; });
     await this.saving;
   }

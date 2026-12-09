@@ -261,3 +261,33 @@ describe("other commands", () => {
     expect(run("help", ctx).lines.some((l) => l.startsWith("DIR"))).toBe(true);
   });
 });
+
+describe("disk space", () => {
+  it("DIR ends with the bytes free, as DOS did, when the prompt knows them", () => {
+    const ctx = { ...makeCtx("/docs"), bytesFree: 6_442_450_944 };
+    expect(fromEnd(run("dir", ctx).lines, 1)).toMatch(/^\s+3 Dir\(s\)\s+6,442,450,944 bytes free$/);
+  });
+
+  it("DIR leaves the free space out when the prompt doesn't know it", () => {
+    expect(fromEnd(run("dir", makeCtx("/docs")).lines, 1)).toMatch(/^\s+3 Dir\(s\)$/);
+  });
+
+  it("COPY refuses when the disk is full, and copies nothing", () => {
+    const ctx = { ...makeCtx("/docs"), diskFull: true };
+    expect(run("copy todo.txt copy.txt", ctx).lines).toEqual(["Insufficient disk space", "        0 file(s) copied"]);
+    expect(ctx.fs.exists("/docs/copy.txt")).toBe(false);
+  });
+
+  it("MD refuses when the disk is full", () => {
+    const ctx = { ...makeCtx("/docs"), diskFull: true };
+    expect(run("md new", ctx).lines).toEqual(["Insufficient disk space"]);
+    expect(ctx.fs.exists("/docs/new")).toBe(false);
+  });
+
+  it("deleting, renaming and moving still work on a full disk, so space can be made", () => {
+    const ctx = { ...makeCtx("/docs"), diskFull: true };
+    expect(run("del photo.png", ctx).lines).toEqual([]);
+    expect(run("ren todo.txt list.txt", ctx).lines).toEqual([]);
+    expect(run("move list.txt ..", ctx).lines).toEqual(["        1 file(s) moved"]);
+  });
+});
