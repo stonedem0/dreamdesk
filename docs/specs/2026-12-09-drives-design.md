@@ -1,6 +1,6 @@
 # drives: real disks for @dreamdesk/os
 
-status: draft for review · 2026-12-09
+status: approved design, decisions made · 2026-12-09
 
 ## why
 
@@ -31,7 +31,7 @@ the goal is windows 98's model, with every drive backed by something the browser
 - users, permissions, file attributes beyond read-only
 - syncing between two tabs editing the same disk (today: last write wins; unchanged)
 - mounting a real folder from the visitor's computer (file system access api, chrome only). a nice "network drive" later, not now
-- a fake disk-size number chosen for looks (see decision 1)
+- a made-up disk size: `C:` reports the browser's real quota
 
 ## anti-goals (would make this a failure even if it works)
 
@@ -80,7 +80,7 @@ saving: after a change (the `watch` events `VirtualFS` already emits), save the 
 - `Drives.space()`: `navigator.storage.estimate()` → `{ usage, quota }` for the whole site; free = quota − usage
 - `DIR` prints `n bytes free` from that; `C:` properties shows used, free and capacity with the pie chart
 - a write that would go past the quota fails with "disk full" (`Not enough space on disk` in the shell, a dialog in apps), and nothing already saved is touched
-- capacity: see decision 1
+- capacity: the browser's real quota, as is (`C: 6.4 GB free`); no made-up period size
 
 ### the one-time move for existing visitors
 
@@ -107,7 +107,7 @@ on first mount of `C:` with the new backend:
 
 ### what dd-desktop does
 
-- mounts `C:` (key `dd-fs-v2` for the move), `D:` (a bundle with the player's music list and the projects), `A:` (empty)
+- mounts `C:` (key `dd-fs-v2` for the move), `D:` (a bundle with the player's music and the projects), `A:` (empty)
 - `useFileSystem` gets its `VirtualFS` from `C:` instead of building and saving its own
 - the recycle bin stays `C:\RECYCLED`
 
@@ -122,12 +122,12 @@ on first mount of `C:` with the new backend:
 
 each step is its own library pr plus a dd-desktop pr, and each is useful on its own.
 
-## decisions for you
+## decisions (2026-12-09)
 
-1. **disk size.** `estimate()`'s quota is huge and changes by browser (often gigabytes). show it as is (`C: 6.4 GB free`, honest), or cap what `C:` reports at a period size like 2 GB (feels 1998, but is a made-up number)? *my pick: honest numbers.*
-2. **`D:` contents.** the player's music, the projects, both, or something else?
-3. **`A:` at all?** it's the most fun and the least useful. keep it for the last step, or drop it?
-4. **explorer's tree.** windows 98 puts my documents at the top and drives under my computer. keep that, or show only drives?
+1. **disk size: real.** `C:` shows the browser's real quota and free space, whatever it is
+2. **`D:` holds both** the player's music and the projects
+3. **`A:` stays**, as the last step
+4. **explorer: windows 98 style.** my documents at the top of the tree, drives under my computer
 
 ## later
 
