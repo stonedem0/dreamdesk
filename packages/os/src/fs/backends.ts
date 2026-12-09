@@ -34,17 +34,19 @@ export class MemoryBackend implements VolumeBackend {
 export class LocalStorageBackend implements VolumeBackend {
   readonly name = "localStorage";
   private readonly key: string;
+  private readonly storage: Storage;
 
-  constructor(key: string) {
+  constructor(key: string, storage: Storage = localStorage) {
     this.key = key;
+    this.storage = storage;
   }
 
   async load(): Promise<string | null> {
-    return localStorage.getItem(this.key);
+    return this.storage.getItem(this.key);
   }
 
   async save(data: string): Promise<void> {
-    localStorage.setItem(this.key, data);
+    this.storage.setItem(this.key, data);
   }
 }
 
@@ -130,4 +132,49 @@ export class OpfsBackend implements VolumeBackend {
       throw e;
     }
   }
+}
+
+/** The browser storage pickBackend may use; the real ones by default. */
+export interface BackendEnvironment {
+  storage?: Pick<StorageManager, "getDirectory">;
+  indexedDB?: IDBFactory;
+  localStorage?: Storage;
+}
+
+/** The browser's own storage, where reading it doesn't throw. */
+function browserEnvironment(): BackendEnvironment {
+  const get = <T>(read: () => T): T | undefined => { try { return read(); } catch { return undefined; } };
+  return {
+    storage: get(() => (typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function" ? navigator.storage : undefined)),
+    indexedDB: get(() => (typeof indexedDB !== "undefined" ? indexedDB : undefined)),
+    localStorage: get(() => (typeof localStorage !== "undefined" ? localStorage : undefined)),
+  };
+}
+
+/**
+ * The best storage this browser will give a volume called `name`: the private
+ * file system, then IndexedDB, then localStorage, then memory. Each one is
+ * tried for real, since private windows often have the api but refuse to use it.
+ * Never throws.
+ */
+export async function pickBackend(name: string, env: BackendEnvironment = browserEnvironment()): Promise<VolumeBackend> {
+  if (env.storage) {
+    try { return new OpfsBackend(await env.storage.getDirectory(), `${name}.json`); } catch { /* refused: next */ }
+  }
+  if (env.indexedDB) {
+    try {
+      const backend = new IndexedDbBackend(name, env.indexedDB);
+      await backend.load();
+      return backend;
+    } catch { /* refused: next */ }
+  }
+  if (env.localStorage) {
+    try {
+      const probe = `${name}:probe`;
+      env.localStorage.setItem(probe, "1");
+      env.localStorage.removeItem(probe);
+      return new LocalStorageBackend(name, env.localStorage);
+    } catch { /* refused: next */ }
+  }
+  return new MemoryBackend();
 }

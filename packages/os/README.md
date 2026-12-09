@@ -40,6 +40,32 @@ fs.deserialize(localStorage.getItem("files")!);
 
 `useFSVersion(fs)` re-renders a React component when the files change.
 
+## Drives: `Volume` and `pickBackend`
+
+A `Volume` is a drive: a `VirtualFS` on real browser storage. Files stay in memory, so reading and writing them is synchronous as above; the volume loads them once when mounted and saves the whole tree 300 ms after the last change.
+
+```ts
+import { Volume, pickBackend } from "@dreamdesk/os";
+
+const c = new Volume({
+  letter: "C",
+  label: "DREAMDESK",
+  kind: "hard-disk",
+  backend: await pickBackend("my-C"),
+  // optional: files saved before volumes existed, moved over once (the old copy is kept)
+  legacy: () => localStorage.getItem("files"),
+});
+await c.mount();
+c.fs.writeFile("/readme.txt", "saved for real");
+
+c.onSaveError((error) => alert(`Couldn't save: ${error}`)); // full disk, storage off
+addEventListener("pagehide", () => void c.flush());       // save before the tab goes
+```
+
+`pickBackend(name)` tries each of these for real and uses the first that works: the browser's private file system (OPFS), IndexedDB, localStorage (about 5 MB for the whole site), then memory (nothing kept). It never throws.
+
+A failed save is never dropped quietly: `onSaveError` listeners hear about it, the files stay in memory, and the next change tries again. `readOnly: true` makes a CD: files can be read, never saved.
+
 ## Windows and apps: `ProcessManager`
 
 ```ts

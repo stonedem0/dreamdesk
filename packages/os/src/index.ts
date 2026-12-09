@@ -5,6 +5,10 @@ export { LocalStorageAdapter } from "./fs/FSAdapter";
 export type { FSAdapter } from "./fs/FSAdapter";
 export { useFSVersion } from "./fs/useFSVersion";
 export { RecycleBin } from "./fs/RecycleBin";
+export { Volume } from "./fs/Volume";
+export type { VolumeKind, VolumeOptions } from "./fs/Volume";
+export { pickBackend, MemoryBackend, LocalStorageBackend, IndexedDbBackend, OpfsBackend } from "./fs/backends";
+export type { VolumeBackend, BackendName, BackendEnvironment } from "./fs/backends";
 export type { BinItem } from "./fs/RecycleBin";
 
 // L3.2 — Process manager

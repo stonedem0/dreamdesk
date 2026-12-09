@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { IndexedDbBackend, LocalStorageBackend, MemoryBackend, OpfsBackend } from "../fs/backends";
+import { IndexedDbBackend, LocalStorageBackend, MemoryBackend, OpfsBackend, pickBackend } from "../fs/backends";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -28,8 +28,9 @@ describe("LocalStorageBackend", () => {
 
   it("rejects a save when the browser refuses it, rather than dropping it silently", async () => {
     const full = new DOMException("full", "QuotaExceededError");
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw full; });
+    const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw full; });
     await expect(new LocalStorageBackend("dd-a").save("x")).rejects.toBe(full);
+    setItem.mockRestore();
   });
 });
 
@@ -91,5 +92,41 @@ describe("OpfsBackend", () => {
   it("rejects a save the browser refuses", async () => {
     const full = new DOMException("full", "QuotaExceededError");
     await expect(new OpfsBackend(fakeOpfsDir({ failWrite: full }), "dd-C.json").save("x")).rejects.toBe(full);
+  });
+});
+
+describe("pickBackend", () => {
+  const opfs = { getDirectory: async () => fakeOpfsDir() } as unknown as Pick<StorageManager, "getDirectory">;
+  const noOpfs = { getDirectory: async () => { throw new DOMException("no", "SecurityError"); } } as unknown as Pick<StorageManager, "getDirectory">;
+  const brokenStorage = {
+    setItem: () => { throw new DOMException("no", "SecurityError"); },
+    getItem: () => { throw new DOMException("no", "SecurityError"); },
+    removeItem: () => {},
+  } as unknown as Storage;
+
+  it("prefers the private file system", async () => {
+    const backend = await pickBackend("dd-C", { storage: opfs, indexedDB: new IDBFactory(), localStorage });
+    expect(backend.name).toBe("opfs");
+  });
+
+  it("falls back to IndexedDB when the private file system is refused", async () => {
+    const backend = await pickBackend("dd-C", { storage: noOpfs, indexedDB: new IDBFactory(), localStorage });
+    expect(backend.name).toBe("indexeddb");
+  });
+
+  it("falls back to localStorage when there's no IndexedDB", async () => {
+    const backend = await pickBackend("dd-C", { localStorage });
+    expect(backend.name).toBe("localStorage");
+  });
+
+  it("falls back to memory when localStorage throws", async () => {
+    const backend = await pickBackend("dd-C", { localStorage: brokenStorage });
+    expect(backend.name).toBe("memory");
+  });
+
+  it("never throws, even when everything is refused", async () => {
+    const brokenIdb = { open: () => { throw new DOMException("no", "SecurityError"); } } as unknown as IDBFactory;
+    const backend = await pickBackend("dd-C", { storage: noOpfs, indexedDB: brokenIdb, localStorage: brokenStorage });
+    expect(backend.name).toBe("memory");
   });
 });
