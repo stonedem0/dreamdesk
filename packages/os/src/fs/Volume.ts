@@ -43,6 +43,7 @@ export class Volume {
   private dirty = false;
   private saving: Promise<void> | null = null;
   private readonly errorListeners = new Set<(error: unknown) => void>();
+  private unreadable: unknown = null;
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
@@ -56,6 +57,14 @@ export class Volume {
 
   get mounted(): boolean {
     return this.isMounted;
+  }
+
+  /**
+   * Why the saved files couldn't be read at mount, or null. The volume then
+   * starts empty; the unreadable copy is replaced at the next save.
+   */
+  get loadError(): unknown {
+    return this.unreadable;
   }
 
   /** Loads the files. Mounting again does nothing. */
@@ -79,16 +88,26 @@ export class Volume {
   private async load(): Promise<void> {
     const saved = await this.backend.load();
     if (saved) {
-      this.fs.deserialize(saved);
+      this.read(saved);
     } else {
       const old = this.legacy?.();
-      if (old) {
-        this.fs.deserialize(old);
-        if (!this.readOnly) await this.moveOver(old);
-      }
+      if (old && this.read(old) && !this.readOnly) await this.moveOver(old);
     }
     this.fs.watch("/", () => this.changed());
     this.isMounted = true;
+  }
+
+  /** Reads a saved tree into fs; if it can't be read, notes why and leaves fs empty. */
+  private read(data: string): boolean {
+    try {
+      this.fs.deserialize(data);
+      if (this.fs.stat("/").kind !== "dir") throw new Error(`Drive ${this.letter}: the saved files aren't a folder`);
+      return true;
+    } catch (error) {
+      this.unreadable = error instanceof Error ? error : new Error(String(error));
+      this.fs.deserialize(JSON.stringify({ kind: "dir", name: "", children: {}, created: Date.now(), modified: Date.now() }));
+      return false;
+    }
   }
 
   /** Saves the old files to the backend and checks they read back the same. */

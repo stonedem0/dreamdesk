@@ -92,6 +92,20 @@ describe("Volume: mounting", () => {
     expect(errors).toHaveLength(1);
   });
 
+  it("starts empty, and says why, when what's saved can't be read", async () => {
+    const c = volume(new MemoryBackend("not json"), { legacy: () => "also not json" });
+    await c.mount();
+    expect(c.mounted).toBe(true);
+    expect(c.fs.ls("/")).toEqual([]);
+    expect(c.loadError).toBeInstanceOf(Error);
+  });
+
+  it("has no load error when it loads fine", async () => {
+    const c = volume(new MemoryBackend(tree()));
+    await c.mount();
+    expect(c.loadError).toBeNull();
+  });
+
   it("mounting twice loads once", async () => {
     const backend = new MemoryBackend(tree());
     const load = vi.spyOn(backend, "load");
