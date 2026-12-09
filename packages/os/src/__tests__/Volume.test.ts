@@ -134,7 +134,7 @@ describe("Volume: saving", () => {
     slow.finishNext();
     await vi.advanceTimersByTimeAsync(0);
     expect(slow.maxInFlight).toBe(1);
-    expect(JSON.parse(slow.saved.at(-1)!).children["a.txt"].content).toBe("second");
+    expect(JSON.parse(slow.saved[slow.saved.length - 1]).children["a.txt"].content).toBe("second");
   });
 
   it("tells every listener when a save fails, keeps the files, and tries again on the next change", async () => {
