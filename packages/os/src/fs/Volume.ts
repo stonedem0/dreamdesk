@@ -45,6 +45,8 @@ export class Volume {
   private readonly errorListeners = new Set<(error: unknown) => void>();
   private readonly savedListeners = new Set<() => void>();
   private unreadable: unknown = null;
+  /** The drive couldn't be read at all: nothing is saved, so its files aren't overwritten. */
+  private frozen = false;
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
@@ -62,7 +64,9 @@ export class Volume {
 
   /**
    * Why the saved files couldn't be read at mount, or null. The volume then
-   * starts empty; the unreadable copy is replaced at the next save.
+   * starts empty (or with the legacy copy). If the saved files couldn't be parsed, they're replaced
+   * at the next save; if the storage itself couldn't be read, the volume never saves, so whatever
+   * is on it survives for the next visit.
    */
   get loadError(): unknown {
     return this.unreadable;
@@ -93,10 +97,20 @@ export class Volume {
   }
 
   private async load(): Promise<void> {
-    const saved = await this.backend.load();
-    if (saved) {
-      this.read(saved);
-    } else {
+    let saved: string | null;
+    try {
+      saved = await this.backend.load();
+    } catch (error) {
+      // The drive can't be read right now, but the files may still be on it: start empty
+      // and never save, so nothing here overwrites them
+      this.unreadable = error;
+      this.frozen = true;
+      this.isMounted = true;
+      return;
+    }
+    const readSaved = saved ? this.read(saved) : false;
+    if (!readSaved) {
+      // Nothing saved yet, or it can't be read: the old copy, if there is one, is better than nothing
       const old = this.legacy?.();
       if (old && this.read(old) && !this.readOnly) await this.moveOver(old);
     }
@@ -132,7 +146,7 @@ export class Volume {
   }
 
   private changed(): void {
-    if (this.readOnly) return;
+    if (this.readOnly || this.frozen) return;
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => { this.timer = null; void this.save(); }, this.saveDelay);

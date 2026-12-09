@@ -100,6 +100,26 @@ describe("Volume: mounting", () => {
     expect(c.loadError).toBeInstanceOf(Error);
   });
 
+  it("uses the old files when what's saved can't be read but they can", async () => {
+    const c = volume(new MemoryBackend("not json"), { legacy: () => tree("old.txt", "kept") });
+    await c.mount();
+    expect(c.fs.readFile("/old.txt")).toBe("kept");
+  });
+
+  it("still mounts when the storage itself can't be read, and then never saves over it", async () => {
+    const broken = new DOMException("gone", "NotReadableError");
+    const backend: VolumeBackend = { name: "opfs", load: async () => { throw broken; }, save: vi.fn(async () => {}) };
+    const c = volume(backend, { legacy: () => tree("old.txt") });
+    await c.mount();
+    expect(c.mounted).toBe(true);
+    expect(c.loadError).toBe(broken);
+    expect(c.fs.ls("/")).toEqual([]); // not the old copy either: the real files may still be on the drive
+    c.fs.writeFile("/a.txt", "x");
+    await vi.advanceTimersByTimeAsync(1000);
+    await c.flush();
+    expect(backend.save).not.toHaveBeenCalled();
+  });
+
   it("has no load error when it loads fine", async () => {
     const c = volume(new MemoryBackend(tree()));
     await c.mount();

@@ -75,8 +75,14 @@ export class IndexedDbBackend implements VolumeBackend {
     this.db ??= new Promise((resolve, reject) => {
       const request = this.factory.open(DB_NAME, 1);
       request.onupgradeneeded = () => { request.result.createObjectStore(STORE); };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // A newer version opened in another tab: let it upgrade rather than block it
+        db.onversionchange = () => { db.close(); this.db = null; };
+        resolve(db);
+      };
       request.onerror = () => { this.db = null; reject(request.error); };
+      request.onblocked = () => { this.db = null; reject(new DOMException("IndexedDB is blocked by another tab", "AbortError")); };
     });
     return this.db;
   }
@@ -151,6 +157,26 @@ function browserEnvironment(): BackendEnvironment {
   };
 }
 
+/** How long a storage probe may take before it counts as refused. Some WebKit versions never answer. */
+const PROBE_TIMEOUT = 1500;
+
+const withTimeout = <T>(work: Promise<T>, ms: number) => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new DOMException("Storage didn't answer", "TimeoutError")), ms);
+  work.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+});
+
+/**
+ * Writes and reads back a small file, as a real save would. Safari 15.2–18
+ * has the private file system but can't write to it (no createWritable).
+ */
+async function probeOpfs(dir: FileSystemDirectoryHandle, name: string): Promise<void> {
+  const probeName = `${name}.probe`;
+  const probe = new OpfsBackend(dir, probeName);
+  await probe.save("1");
+  if ((await probe.load()) !== "1") throw new Error("The private file system didn't read back what was written");
+  await dir.removeEntry(probeName).catch(() => {});
+}
+
 /**
  * The best storage this browser will give a volume called `name`: the private
  * file system, then IndexedDB, then localStorage, then memory. Each one is
@@ -159,14 +185,18 @@ function browserEnvironment(): BackendEnvironment {
  */
 export async function pickBackend(name: string, env: BackendEnvironment = browserEnvironment()): Promise<VolumeBackend> {
   if (env.storage) {
-    try { return new OpfsBackend(await env.storage.getDirectory(), `${name}.json`); } catch { /* refused: next */ }
+    try {
+      const dir = await withTimeout(env.storage.getDirectory(), PROBE_TIMEOUT);
+      await withTimeout(probeOpfs(dir, name), PROBE_TIMEOUT);
+      return new OpfsBackend(dir, `${name}.json`);
+    } catch { /* refused or can't write: next */ }
   }
   if (env.indexedDB) {
     try {
       const backend = new IndexedDbBackend(name, env.indexedDB);
-      await backend.load();
+      await withTimeout(backend.load(), PROBE_TIMEOUT);
       return backend;
-    } catch { /* refused: next */ }
+    } catch { /* refused or silent: next */ }
   }
   if (env.localStorage) {
     try {

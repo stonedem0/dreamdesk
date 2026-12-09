@@ -48,10 +48,11 @@ describe("IndexedDbBackend", () => {
 });
 
 /** A folder in the browser's private file system, as much of it as the backend uses. */
-function fakeOpfsDir(opts: { failWrite?: Error } = {}) {
+function fakeOpfsDir(opts: { failWrite?: Error; noWritable?: boolean } = {}) {
   const files = new Map<string, string>();
   const dir = {
     files,
+    async removeEntry(name: string) { files.delete(name); },
     async getFileHandle(name: string, { create = false } = {}) {
       if (!files.has(name)) {
         if (!create) throw new DOMException("missing", "NotFoundError");
@@ -59,7 +60,7 @@ function fakeOpfsDir(opts: { failWrite?: Error } = {}) {
       }
       return {
         async getFile() { return { text: async () => files.get(name)! }; },
-        async createWritable() {
+        createWritable: opts.noWritable ? undefined : async () => {
           let next = "";
           return {
             async write(data: string) {
@@ -107,6 +108,27 @@ describe("pickBackend", () => {
   it("prefers the private file system", async () => {
     const backend = await pickBackend("dd-C", { storage: opfs, indexedDB: new IDBFactory(), localStorage });
     expect(backend.name).toBe("opfs");
+  });
+
+  it("skips a private file system it can't write to (Safari before 26 has no createWritable)", async () => {
+    const readOnlyOpfs = { getDirectory: async () => fakeOpfsDir({ noWritable: true }) } as unknown as Pick<StorageManager, "getDirectory">;
+    const backend = await pickBackend("dd-C", { storage: readOnlyOpfs, indexedDB: new IDBFactory(), localStorage });
+    expect(backend.name).toBe("indexeddb");
+  });
+
+  it("leaves no probe file behind in the private file system", async () => {
+    const dir = fakeOpfsDir();
+    await pickBackend("dd-C", { storage: { getDirectory: async () => dir } as unknown as Pick<StorageManager, "getDirectory"> });
+    expect([...dir.files.keys()]).toEqual([]);
+  });
+
+  it("gives up on an IndexedDB that never answers, and moves on to localStorage", async () => {
+    vi.useFakeTimers();
+    const silent = { open: () => ({}) } as unknown as IDBFactory; // a request that never fires (old WebKit)
+    const picking = pickBackend("dd-C", { indexedDB: silent, localStorage });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((await picking).name).toBe("localStorage");
+    vi.useRealTimers();
   });
 
   it("falls back to IndexedDB when the private file system is refused", async () => {
