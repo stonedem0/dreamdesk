@@ -1,0 +1,108 @@
+/* Inside the `dreamdesk` cascade layer, so any unlayered app CSS overrides it
+   regardless of specificity. Apps with global resets should layer them first:
+   @layer reset, dreamdesk; */
+@layer dreamdesk {
+
+.dd-drive-props {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: var(--dd-font-sm, 0.8rem);
+  color: var(--color-text, #000);
+  min-width: 0;
+}
+
+.dd-drive-props__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The label, in a sunken box like the text field it was */
+.dd-drive-props__label {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  background: var(--color-input-background, #fff);
+  border: 1px solid var(--color-input-border, #808080);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-drive-props__rule {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border, #808080);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.dd-drive-props__type {
+  display: flex;
+  gap: 8px;
+}
+
+.dd-drive-props__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 7.5em;
+  white-space: nowrap;
+}
+
+.dd-drive-props__space {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.dd-drive-props__space td {
+  padding: 1px 0;
+}
+
+.dd-drive-props__bytes,
+.dd-drive-props__short {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-drive-props__short {
+  width: 5em;
+}
+
+.dd-drive-props__swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--color-border, #000);
+}
+
+.dd-drive-props__pie {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.dd-drive-pie {
+  width: 128px;
+  height: auto;
+  overflow: visible;
+}
+
+/* Used and free, the top and the side (darker): Windows 98's blue and magenta, in the theme's colours */
+.dd-drive-pie__used, .dd-drive-pie__used-side { fill: var(--dd-drive-used, var(--color-tertiary, #6c6cd8)); background: var(--dd-drive-used, var(--color-tertiary, #6c6cd8)); }
+.dd-drive-pie__free, .dd-drive-pie__free-side { fill: var(--dd-drive-free, var(--color-primary, #d850b8)); background: var(--dd-drive-free, var(--color-primary, #d850b8)); }
+.dd-drive-pie__used-side, .dd-drive-pie__free-side { filter: brightness(0.72); }
+/* Only the top and the bottom are outlined: outlines on every layer between would stack into a dark band */
+.dd-drive-pie__top path, .dd-drive-pie__top ellipse, .dd-drive-pie__bottom path, .dd-drive-pie__bottom ellipse {
+  stroke: var(--color-border, #000);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+} /* @layer dreamdesk */

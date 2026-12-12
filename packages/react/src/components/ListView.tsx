@@ -12,6 +12,8 @@ export interface ListViewItem {
   size?: string;
   type?: string;
   date?: string;
+  /** What sorting by name uses instead of the name: "C" keeps "Local Disk (C:)" in drive-letter order. */
+  sortName?: string;
 }
 
 type SortKey = "name" | "size" | "type" | "date";
@@ -74,8 +76,9 @@ export function ListView({
   };
 
   const sorted = [...items].sort((a, b) => {
-    const av = (a[sortKey] ?? "").toLowerCase();
-    const bv = (b[sortKey] ?? "").toLowerCase();
+    const value = (item: ListViewItem) => (sortKey === "name" ? item.sortName ?? item.name : item[sortKey] ?? "").toLowerCase();
+    const av = value(a);
+    const bv = value(b);
     const cmp = av < bv ? -1 : av > bv ? 1 : 0;
     return sortDir === "asc" ? cmp : -cmp;
   });
