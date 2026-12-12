@@ -46,7 +46,23 @@ type SerializedNode = SerializedFile | SerializedDir;
 
 // ── VirtualFS ─────────────────────────────────────────────────────────────────
 
+export interface VirtualFSOptions {
+  /** A CD: files can be read, and every change throws "Access denied", as DOS said. */
+  readOnly?: boolean;
+}
+
 export class VirtualFS {
+  readonly readOnly: boolean;
+
+  constructor(options: VirtualFSOptions = {}) {
+    this.readOnly = options.readOnly ?? false;
+  }
+
+  /** Throws on a read-only file system, before anything changes. */
+  private writable(path: string): void {
+    if (this.readOnly) throw new Error(`Access denied: ${path}`);
+  }
+
   private root: FSDir = {
     kind: "dir",
     name: "",
@@ -135,6 +151,7 @@ export class VirtualFS {
   }
 
   writeFile(path: string, content: string): void {
+    this.writable(path);
     const norm = this.normalize(path);
     const existing = this.getNode(norm);
 
@@ -154,6 +171,7 @@ export class VirtualFS {
   }
 
   mkdir(path: string): void {
+    this.writable(path);
     const norm = this.normalize(path);
     if (this.exists(norm)) return;
     const parentDir = this.getDir(this.parentPath(norm));
@@ -165,6 +183,7 @@ export class VirtualFS {
   }
 
   rm(path: string): void {
+    this.writable(path);
     const norm = this.normalize(path);
     if (!this.exists(norm)) throw new Error(`Path not found: ${path}`);
     if (norm === "/") throw new Error("Cannot remove root");
@@ -175,6 +194,7 @@ export class VirtualFS {
   }
 
   mv(src: string, dest: string): void {
+    this.writable(src);
     const normSrc = this.normalize(src);
     const normDest = this.normalize(dest);
     const node = this.getNode(normSrc);

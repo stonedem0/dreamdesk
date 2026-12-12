@@ -65,7 +65,22 @@ addEventListener("pagehide", () => void c.flush());       // save before the tab
 
 `pickBackend(name)` tries each of these for real and uses the first that works: the browser's private file system (OPFS), IndexedDB, localStorage (about 5 MB for the whole site), then memory (nothing kept). It never throws.
 
-A failed save is never dropped quietly: `onSaveError` listeners hear about it, the files stay in memory, and the next change tries again. `readOnly: true` makes a CD: files can be read, never saved.
+A failed save is never dropped quietly: `onSaveError` listeners hear about it, the files stay in memory, and the next change tries again.
+
+A CD is a `readOnly` volume on a `BundleBackend`: files that ship with the site. Its `fs` can be read, and every change throws `Access denied` (as does any `new VirtualFS({ readOnly: true })`); its space is what it holds, with nothing free.
+
+```ts
+const d = new Volume({
+  letter: "D",
+  label: "DREAMDESK_CD",
+  kind: "cd-rom",
+  readOnly: true,
+  backend: new BundleBackend(() => fetch("/cd.json").then((r) => r.text())), // or a tree built in code
+});
+await d.mount();
+d.fs.readFile("/readme.txt");
+d.fs.writeFile("/x.txt", "x"); // throws Access denied
+```
 
 Space is the browser's real quota, not a made-up disk size:
 

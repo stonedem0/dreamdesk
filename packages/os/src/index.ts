@@ -1,13 +1,13 @@
 // L3.1 — Virtual filesystem
 export { VirtualFS } from "./fs/VirtualFS";
-export type { FSNode, FSFile, FSDir, FSEvent, WatchCallback } from "./fs/VirtualFS";
+export type { FSNode, FSFile, FSDir, FSEvent, WatchCallback, VirtualFSOptions } from "./fs/VirtualFS";
 export { LocalStorageAdapter } from "./fs/FSAdapter";
 export type { FSAdapter } from "./fs/FSAdapter";
 export { useFSVersion } from "./fs/useFSVersion";
 export { RecycleBin } from "./fs/RecycleBin";
 export { Volume } from "./fs/Volume";
 export type { VolumeKind, VolumeOptions } from "./fs/Volume";
-export { pickBackend, MemoryBackend, LocalStorageBackend, IndexedDbBackend, OpfsBackend, LOCAL_STORAGE_CAPACITY } from "./fs/backends";
+export { pickBackend, BundleBackend, MemoryBackend, LocalStorageBackend, IndexedDbBackend, OpfsBackend, LOCAL_STORAGE_CAPACITY } from "./fs/backends";
 export { isDiskFull, persistStorage } from "./fs/space";
 export type { DiskSpace } from "./fs/space";
 export type { VolumeBackend, BackendName, BackendEnvironment } from "./fs/backends";
