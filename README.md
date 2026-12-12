@@ -32,6 +32,7 @@ packages/react/       — React component shells consuming core
     MenuBar / Menu / MenuItem  dropdown menu bar
     Toolbar / ToolbarButton   icon-button toolbar row
     StatusBar / StatusBarSection  bottom status strip
+    DriveProperties   a drive's Properties: label, type, used and free space, the 3D pie (formatBytes)
     TreeView          expandable folder tree with keyboard navigation
     ListView          icon grid + sortable detail list view
     Dialog / DialogProvider  alert / confirm / prompt with Promise API

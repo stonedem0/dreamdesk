@@ -23,6 +23,15 @@ describe("ListView", () => {
     expect(screen.getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining("a.txt"), expect.stringContaining("b.txt")]);
   });
 
+  it("sorts an item by its sortName when it has one, as My Computer keeps drives in letter order", () => {
+    render(<ListView items={[
+      { id: "c", name: "Local Disk (C:)", sortName: "C" },
+      { id: "d", name: "CD-ROM (D:)", sortName: "D" },
+      { id: "a", name: "3½ Floppy (A:)", sortName: "A" },
+    ]} />);
+    expect(screen.getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual(["3½ Floppy (A:)", "Local Disk (C:)", "CD-ROM (D:)"]);
+  });
+
   it("shows image icons as images, data: URLs from a bundler too, and anything else as text", () => {
     const png = "data:image/png;base64,iVBORw0KGgo=";
     const { container } = render(<ListView items={[
