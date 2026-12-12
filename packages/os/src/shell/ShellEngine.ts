@@ -14,6 +14,10 @@ export interface ShellContext {
   open?: (path: string) => boolean;
   /** Paths that can't be created, changed or deleted (ACCESS_DENIED). */
   readOnly?: (path: string) => boolean;
+  /** Free space on the drive, in bytes, for DIR; left out when it isn't known. */
+  bytesFree?: number;
+  /** The drive is full: COPY and MD refuse, while DEL, REN and MOVE still make room. */
+  diskFull?: boolean;
 }
 
 export interface ShellResult {
@@ -125,6 +129,7 @@ const ACCESS_DENIED = "Access denied";
 const FILE_NOT_FOUND = "File not found";
 const REQUIRED_PARAMETER = "Required parameter missing";
 const INVALID_DIRECTORY = "Invalid directory";
+const DISK_FULL = "Insufficient disk space";
 
 /** A command gets its arguments, and the rest of the line as typed (for names with spaces). */
 type Command = (args: string[], ctx: ShellContext, line: string) => ShellResult;
@@ -163,7 +168,7 @@ const dir: Command = (args, ctx) => {
     ...dots,
     ...entries.map((n) => (n.kind === "dir" ? dirLine(n.modified, n.name) : fileLine(n.modified, sizeOf(n), n.name))),
     `${String(files.length).padStart(16)} File(s) ${thousands(total).padStart(14)} bytes`,
-    `${String(dirCount).padStart(16)} Dir(s)`,
+    `${String(dirCount).padStart(16)} Dir(s)${ctx.bytesFree === undefined ? "" : ` ${thousands(ctx.bytesFree).padStart(15)} bytes free`}`,
   );
 };
 
@@ -181,6 +186,7 @@ const md: Command = (_args, ctx, line) => {
   const path = resolveDosPath(name, ctx.cwd, ctx.fs);
   if (!path || path === "/" || ctx.fs.exists(path)) return out("Unable to create directory");
   if (locked(ctx, path)) return out(ACCESS_DENIED);
+  if (ctx.diskFull) return out(DISK_FULL);
   ctx.fs.mkdir(path);
   return out();
 };
@@ -237,6 +243,7 @@ const transfer = (move: boolean): Command => (args, ctx) => {
   const dest = resolveDosPath(args[1] ?? ".", ctx.cwd, ctx.fs);
   const intoFolder = !!dest && isDir(ctx.fs, dest);
   if (!dest || (!intoFolder && (found.names.length > 1 || !isDir(ctx.fs, parentOf(dest))))) return out(INVALID_DIRECTORY);
+  if (!move && ctx.diskFull) return out(DISK_FULL, `${String(0).padStart(9)} file(s) copied`);
 
   let done = 0;
   for (const name of found.names) {

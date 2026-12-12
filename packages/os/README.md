@@ -67,6 +67,18 @@ addEventListener("pagehide", () => void c.flush());       // save before the tab
 
 A failed save is never dropped quietly: `onSaveError` listeners hear about it, the files stay in memory, and the next change tries again. `readOnly: true` makes a CD: files can be read, never saved.
 
+Space is the browser's real quota, not a made-up disk size:
+
+```ts
+await c.space();      // { used, free, capacity } in bytes, or null (memory, or the browser won't say)
+c.diskFull;           // true while the last save failed for lack of space
+c.saves;              // false on memory: nothing lasts past the page
+isDiskFull(error);    // a save error that means "full"
+await persistStorage(); // ask the browser not to clear the site's storage when space runs low
+```
+
+On OPFS and IndexedDB, space is the whole site's (they share one quota); on localStorage it's counted against that store's own ~5 million characters.
+
 ## Windows and apps: `ProcessManager`
 
 ```ts
@@ -120,7 +132,7 @@ dosPrompt(cwd);                                   // "C:\documents>"
 executeCommand("dir *.txt", { fs, cwd }).lines;   // what DIR prints
 ```
 
-`open` (for `START`) and `readOnly` (paths that can't be changed) are optional.
+`open` (for `START`), `readOnly` (paths that can't be changed), `bytesFree` (DIR ends with `n bytes free`) and `diskFull` (`COPY` and `MD` answer `Insufficient disk space`; `DEL`, `REN` and `MOVE` still work, to make room) are optional.
 
 ## License
 

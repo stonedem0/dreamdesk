@@ -246,3 +246,48 @@ describe("Volume: saving", () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe("Volume: space", () => {
+  it("is full after a save fails for lack of space, and not after the next save works", async () => {
+    let fail = true;
+    const backend = new MemoryBackend();
+    vi.spyOn(backend, "save").mockImplementation(async () => { if (fail) throw new DOMException("full", "QuotaExceededError"); });
+    const c = volume(backend);
+    await c.mount();
+    expect(c.diskFull).toBe(false);
+    c.fs.writeFile("/a.txt", "1");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(c.diskFull).toBe(true);
+    fail = false;
+    c.fs.rm("/a.txt");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(c.diskFull).toBe(false);
+  });
+
+  it("isn't full when a save fails for another reason", async () => {
+    const backend = new MemoryBackend();
+    vi.spyOn(backend, "save").mockRejectedValue(new DOMException("no", "SecurityError"));
+    const c = volume(backend);
+    await c.mount();
+    c.fs.writeFile("/a.txt", "1");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(c.diskFull).toBe(false);
+  });
+
+  it("asks its backend how much space there is", async () => {
+    const backend: VolumeBackend = { name: "opfs", load: async () => null, save: async () => {}, space: async () => ({ used: 1, free: 2, capacity: 3 }) };
+    expect(await volume(backend).space()).toEqual({ used: 1, free: 2, capacity: 3 });
+  });
+
+  it("has no space to report on memory, or when the backend can't say", async () => {
+    expect(await volume(new MemoryBackend()).space()).toBeNull();
+    const broken: VolumeBackend = { name: "opfs", load: async () => null, save: async () => {}, space: async () => { throw new Error("no"); } };
+    expect(await volume(broken).space()).toBeNull();
+  });
+
+  it("says when nothing it saves will last past the page", () => {
+    expect(volume(new MemoryBackend()).saves).toBe(false);
+    expect(volume({ name: "opfs", load: async () => null, save: async () => {} }).saves).toBe(true);
+    expect(volume({ name: "opfs", load: async () => null, save: async () => {} }, { readOnly: true }).saves).toBe(false);
+  });
+});

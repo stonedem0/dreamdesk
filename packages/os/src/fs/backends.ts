@@ -1,3 +1,8 @@
+import { browserStorage, estimateSpace, type DiskSpace } from "./space";
+
+/** As much of the browser's storage manager as a backend needs to report space. */
+type SpaceSource = Partial<Pick<StorageManager, "estimate">> | undefined;
+
 /** Where a volume keeps its files. */
 export type BackendName = "opfs" | "indexeddb" | "localStorage" | "memory";
 
@@ -10,6 +15,8 @@ export interface VolumeBackend {
   readonly name: BackendName;
   load(): Promise<string | null>;
   save(data: string): Promise<void>;
+  /** How much room there is; null if the browser won't say. Missing on memory, which keeps nothing. */
+  space?(): Promise<DiskSpace | null>;
 }
 
 /** Keeps nothing past the page: for tests, and when the browser can't store anything. */
@@ -30,6 +37,12 @@ export class MemoryBackend implements VolumeBackend {
   }
 }
 
+/**
+ * What browsers let a site keep in localStorage, in characters (keys and values
+ * together): about five million in Chrome, Firefox and Safari.
+ */
+export const LOCAL_STORAGE_CAPACITY = 5_000_000;
+
 /** One localStorage key. About 5 MB for the whole site: the last resort. */
 export class LocalStorageBackend implements VolumeBackend {
   readonly name = "localStorage";
@@ -48,6 +61,16 @@ export class LocalStorageBackend implements VolumeBackend {
   async save(data: string): Promise<void> {
     this.storage.setItem(this.key, data);
   }
+
+  /** Every key on the site counts against the same budget, so all of them are added up. */
+  async space(): Promise<DiskSpace> {
+    let used = 0;
+    for (let i = 0; i < this.storage.length; i++) {
+      const key = this.storage.key(i);
+      if (key !== null) used += key.length + (this.storage.getItem(key)?.length ?? 0);
+    }
+    return { used, free: Math.max(0, LOCAL_STORAGE_CAPACITY - used), capacity: LOCAL_STORAGE_CAPACITY };
+  }
 }
 
 const DB_NAME = "dreamdesk-volumes";
@@ -64,11 +87,18 @@ export class IndexedDbBackend implements VolumeBackend {
   readonly name = "indexeddb";
   private readonly key: string;
   private readonly factory: IDBFactory;
+  private readonly storage: SpaceSource;
   private db: Promise<IDBDatabase> | null = null;
 
-  constructor(name: string, factory: IDBFactory = indexedDB) {
+  constructor(name: string, factory: IDBFactory = indexedDB, storage: SpaceSource = browserStorage()) {
     this.key = name;
     this.factory = factory;
+    this.storage = storage;
+  }
+
+  /** The whole site's space: IndexedDB shares the browser's quota with everything else. */
+  space(): Promise<DiskSpace | null> {
+    return estimateSpace(this.storage);
   }
 
   private open(): Promise<IDBDatabase> {
@@ -110,10 +140,17 @@ export class OpfsBackend implements VolumeBackend {
   readonly name = "opfs";
   private readonly dir: FileSystemDirectoryHandle;
   private readonly fileName: string;
+  private readonly storage: SpaceSource;
 
-  constructor(dir: FileSystemDirectoryHandle, fileName: string) {
+  constructor(dir: FileSystemDirectoryHandle, fileName: string, storage: SpaceSource = browserStorage()) {
     this.dir = dir;
     this.fileName = fileName;
+    this.storage = storage;
+  }
+
+  /** The whole site's space: the private file system shares the browser's quota with everything else. */
+  space(): Promise<DiskSpace | null> {
+    return estimateSpace(this.storage);
   }
 
   async load(): Promise<string | null> {
@@ -142,7 +179,7 @@ export class OpfsBackend implements VolumeBackend {
 
 /** The browser storage pickBackend may use; the real ones by default. */
 export interface BackendEnvironment {
-  storage?: Pick<StorageManager, "getDirectory">;
+  storage?: Pick<StorageManager, "getDirectory"> & Partial<Pick<StorageManager, "estimate">>;
   indexedDB?: IDBFactory;
   localStorage?: Storage;
 }
@@ -188,12 +225,12 @@ export async function pickBackend(name: string, env: BackendEnvironment = browse
     try {
       const dir = await withTimeout(env.storage.getDirectory(), PROBE_TIMEOUT);
       await withTimeout(probeOpfs(dir, name), PROBE_TIMEOUT);
-      return new OpfsBackend(dir, `${name}.json`);
+      return new OpfsBackend(dir, `${name}.json`, env.storage);
     } catch { /* refused or can't write: next */ }
   }
   if (env.indexedDB) {
     try {
-      const backend = new IndexedDbBackend(name, env.indexedDB);
+      const backend = new IndexedDbBackend(name, env.indexedDB, env.storage ?? browserStorage());
       await withTimeout(backend.load(), PROBE_TIMEOUT);
       return backend;
     } catch { /* refused or silent: next */ }
