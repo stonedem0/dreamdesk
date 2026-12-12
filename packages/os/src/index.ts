@@ -22,7 +22,7 @@ export { useProcessState, forgetProcessState, forgetAllProcessState } from "./pr
 
 // L3.3 — Shell engine
 export { executeCommand, resolveDosPath, toDosPath, dosPrompt, SHELL_BANNER, SHELL_NAME, SHELL_VERSION } from "./shell/ShellEngine";
-export type { ShellContext, ShellResult } from "./shell/ShellEngine";
+export type { ShellContext, ShellDrive, ShellResult } from "./shell/ShellEngine";
 
 // React integration
 export { OSProvider, useOS, useFS, useProcessManager } from "./hooks/OSProvider";
