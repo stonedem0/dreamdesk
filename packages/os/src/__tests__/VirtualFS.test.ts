@@ -73,6 +73,35 @@ describe("VirtualFS — mkdir", () => {
   });
 });
 
+describe("VirtualFS — read-only", () => {
+  const disc = () => {
+    const fs = new VirtualFS({ readOnly: true });
+    fs.deserialize(make().serialize());
+    return fs;
+  };
+
+  it("reads, but every change is refused with Access denied and changes nothing", () => {
+    const fs = disc();
+    const before = fs.serialize();
+    const watcher = vi.fn();
+    fs.watch("/", watcher);
+    expect(fs.readOnly).toBe(true);
+    expect(fs.readFile("/docs/readme.txt")).toBe("hello");
+    expect(() => fs.writeFile("/docs/readme.txt", "x")).toThrow("Access denied");
+    expect(() => fs.writeFile("/new.txt", "x")).toThrow("Access denied");
+    expect(() => fs.mkdir("/new")).toThrow("Access denied");
+    expect(() => fs.mkdir("/docs")).toThrow("Access denied");
+    expect(() => fs.rm("/docs/readme.txt")).toThrow("Access denied");
+    expect(() => fs.mv("/docs/readme.txt", "/readme.txt")).toThrow("Access denied");
+    expect(fs.serialize()).toBe(before);
+    expect(watcher).not.toHaveBeenCalled();
+  });
+
+  it("is writable by default", () => {
+    expect(new VirtualFS().readOnly).toBe(false);
+  });
+});
+
 describe("VirtualFS — rm", () => {
   it("removes a file", () => {
     const fs = make();

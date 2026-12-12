@@ -235,12 +235,14 @@ describe("Volume: saving", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("a read-only volume never saves", async () => {
+  it("a read-only volume never saves: its files can be read, never changed", async () => {
     const backend = new MemoryBackend(tree());
     const save = vi.spyOn(backend, "save");
     const d = volume(backend, { letter: "D", kind: "cd-rom", readOnly: true });
     await d.mount();
-    d.fs.writeFile("/x.txt", "x");
+    expect(d.fs.readOnly).toBe(true);
+    expect(d.fs.readFile("/readme.txt")).toBe("hi");
+    expect(() => d.fs.writeFile("/x.txt", "x")).toThrow("Access denied");
     await vi.advanceTimersByTimeAsync(1000);
     await d.flush();
     expect(save).not.toHaveBeenCalled();

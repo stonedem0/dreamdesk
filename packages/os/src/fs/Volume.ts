@@ -33,7 +33,7 @@ export class Volume {
   readonly kind: VolumeKind;
   readonly readOnly: boolean;
   readonly backend: VolumeBackend;
-  readonly fs = new VirtualFS();
+  readonly fs: VirtualFS;
 
   private readonly legacy?: () => string | null;
   private readonly saveDelay: number;
@@ -56,6 +56,7 @@ export class Volume {
     this.label = options.label;
     this.kind = options.kind;
     this.readOnly = options.readOnly ?? false;
+    this.fs = new VirtualFS({ readOnly: this.readOnly });
     this.backend = options.backend;
     this.legacy = options.legacy;
     this.saveDelay = options.saveDelay ?? 300;

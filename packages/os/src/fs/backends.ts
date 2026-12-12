@@ -4,7 +4,7 @@ import { browserStorage, estimateSpace, type DiskSpace } from "./space";
 type SpaceSource = Partial<Pick<StorageManager, "estimate">> | undefined;
 
 /** Where a volume keeps its files. */
-export type BackendName = "opfs" | "indexeddb" | "localStorage" | "memory";
+export type BackendName = "opfs" | "indexeddb" | "localStorage" | "memory" | "bundle";
 
 /**
  * Storage for one volume: its whole tree as one string. `save` rejects when
@@ -34,6 +34,35 @@ export class MemoryBackend implements VolumeBackend {
 
   async save(data: string): Promise<void> {
     this.data = data;
+  }
+}
+
+/**
+ * Files that ship with the site, for a CD: `contents` gives the saved tree (built in code,
+ * or fetched from a file next to the page). Read-only: every save is refused.
+ */
+export class BundleBackend implements VolumeBackend {
+  readonly name = "bundle";
+  private readonly contents: () => string | Promise<string>;
+  private loaded: Promise<string> | null = null;
+
+  constructor(contents: () => string | Promise<string>) {
+    this.contents = contents;
+  }
+
+  load(): Promise<string> {
+    this.loaded ??= Promise.resolve().then(this.contents);
+    return this.loaded;
+  }
+
+  async save(_data: string): Promise<void> {
+    throw new DOMException("Access denied: a CD can't be written to", "NotAllowedError");
+  }
+
+  /** A pressed disc is full: it's as big as what's on it, with nothing free. */
+  async space(): Promise<DiskSpace> {
+    const used = new TextEncoder().encode(await this.load()).length;
+    return { used, free: 0, capacity: used };
   }
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { IndexedDbBackend, LocalStorageBackend, MemoryBackend, OpfsBackend, pickBackend } from "../fs/backends";
+import { BundleBackend, IndexedDbBackend, LocalStorageBackend, MemoryBackend, OpfsBackend, pickBackend } from "../fs/backends";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -12,6 +12,21 @@ describe("MemoryBackend", () => {
     expect(await backend.load()).toBeNull();
     await backend.save("tree");
     expect(await backend.load()).toBe("tree");
+  });
+});
+
+describe("BundleBackend", () => {
+  it("loads what ships with the site, and refuses every save", async () => {
+    const backend = new BundleBackend(async () => "tree");
+    expect(backend.name).toBe("bundle");
+    expect(await backend.load()).toBe("tree");
+    await expect(backend.save("other")).rejects.toMatchObject({ name: "NotAllowedError" });
+    expect(await backend.load()).toBe("tree");
+  });
+
+  it("is full: its size is what it holds, in bytes, with nothing free", async () => {
+    const backend = new BundleBackend(() => "é…");
+    expect(await backend.space()).toEqual({ used: 5, free: 0, capacity: 5 });
   });
 });
 
