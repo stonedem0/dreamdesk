@@ -135,7 +135,7 @@ appsForFile(apps, "/desktop/site.url");  // ["browser"]
 
 A DOS shell over a `VirtualFS`: `DIR`, `CD`, `TYPE`, `MD`, `RD`, `DEL`, `REN`,
 `COPY`, `MOVE` (with wildcards), `START`, `ECHO`, `CLS`, `VER`, `DATE`, `TIME`,
-`HELP`, `EXIT`; `C:\` paths, case-insensitive names, DOS's own messages.
+`HELP`, `EXIT`; `C:\` paths (and other drives), case-insensitive names, DOS's own messages.
 
 ```ts
 import { executeCommand, dosPrompt } from "@dreamdesk/os";
@@ -148,6 +148,24 @@ executeCommand("dir *.txt", { fs, cwd }).lines;   // what DIR prints
 ```
 
 `open` (for `START`), `readOnly` (paths that can't be changed), `bytesFree` (DIR ends with `n bytes free`) and `diskFull` (`COPY` and `MD` answer `Insufficient disk space`; `DEL`, `REN` and `MOVE` still work, to make room) are optional.
+
+### More than one drive
+
+Give the other drives in `drives`, by letter, and the shell reaches them all: `D:` changes drive, `DIR D:\`, `TYPE D:\readme.txt`, `COPY D:\music\*.mp3 C:\`, `CD D:\music`. Each drive keeps its own current directory, as DOS did. The context describes the current drive (`fs`, `cwd`, `drive`, `label` and the options above), and `cwds` holds where the others are:
+
+```ts
+let drive = "C";
+let cwds: Record<string, string> = { C: "/" };
+const drives = { C: { fs: c.fs, label: "DREAMDESK" }, D: { fs: d.fs, label: "DREAMDESK_CD" }, A: {} }; // A: has no disk
+const result = executeCommand(line, {
+  ...drives[drive], drive, cwd: cwds[drive] ?? "/", cwds, drives,
+});
+drive = result.newDrive ?? drive;                                    // after "D:"
+cwds = { ...cwds, ...result.cwds, ...(result.newCwd && { [drive]: result.newCwd }) };
+dosPrompt(cwds[drive] ?? "/", drive);                                // "D:\music>"
+```
+
+A drive with no `fs` is "Not ready reading drive A"; an unknown letter is "Invalid drive specification". A read-only `VirtualFS` (a CD) refuses every change with `Access denied`. `open(path, drive)` gets the drive's letter too.
 
 ## License
 
