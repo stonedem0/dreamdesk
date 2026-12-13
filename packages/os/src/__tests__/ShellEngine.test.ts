@@ -291,3 +291,132 @@ describe("disk space", () => {
     expect(run("move list.txt ..", ctx).lines).toEqual(["        1 file(s) moved"]);
   });
 });
+
+describe("drives", () => {
+  /** C: with docs, D: a read-only CD with music, A: with no disk. */
+  function withDrives(over: Partial<ShellContext> = {}): ShellContext {
+    const ctx = makeCtx("/docs");
+    const cd = new VirtualFS();
+    cd.mkdir("/music");
+    cd.writeFile("/music/song.mp3", "/music/song.mp3");
+    cd.writeFile("/readme.txt", "on the cd");
+    const disc = new VirtualFS({ readOnly: true });
+    disc.deserialize(cd.serialize());
+    return {
+      ...ctx,
+      bytesFree: 1000,
+      drives: { D: { fs: disc, label: "DREAMDESK_CD", bytesFree: 0 }, A: {} },
+      ...over,
+    };
+  }
+  /** Runs commands one after another, keeping the drive and each drive's directory as a host would. */
+  function session(ctx: ShellContext) {
+    let state = { drive: ctx.drive ?? "C", cwds: { ...ctx.cwds, [ctx.drive ?? "C"]: ctx.cwd } as Record<string, string> };
+    const fsOf = (l: string) => (l === "C" ? ctx.fs : ctx.drives![l].fs!);
+    return {
+      run(cmd: string) {
+        const r = executeCommand(cmd, { ...ctx, fs: fsOf(state.drive), drive: state.drive, cwd: state.cwds[state.drive] ?? "/", cwds: state.cwds,
+          label: state.drive === "C" ? undefined : ctx.drives![state.drive].label,
+          drives: { ...ctx.drives, C: { fs: ctx.fs, label: "DREAMDESK", bytesFree: ctx.bytesFree } } });
+        const drive = r.newDrive ?? state.drive;
+        state = { drive, cwds: { ...state.cwds, ...r.cwds, ...(r.newCwd ? { [drive]: r.newCwd } : {}) } };
+        return r;
+      },
+      get prompt() { return dosPrompt(state.cwds[state.drive] ?? "/", state.drive); },
+    };
+  }
+
+  it("shows paths and the prompt on any drive", () => {
+    expect(toDosPath("/music", "D")).toBe("D:\\music");
+    expect(dosPrompt("/", "d")).toBe("D:\\>");
+  });
+
+  it("changes drive, each keeping its own directory, as DOS did", () => {
+    const s = session(withDrives());
+    expect(s.prompt).toBe("C:\\docs>");
+    expect(s.run("d:")).toEqual({ lines: [], newDrive: "D", newCwd: "/" });
+    expect(s.prompt).toBe("D:\\>");
+    s.run("cd music");
+    expect(s.prompt).toBe("D:\\music>");
+    s.run("C:");
+    expect(s.prompt).toBe("C:\\docs>");
+    s.run("d:");
+    expect(s.prompt).toBe("D:\\music>");
+    expect(s.run("d:")).toEqual({ lines: [] });
+  });
+
+  it("says a drive isn't there, or has no disk in it", () => {
+    const ctx = withDrives();
+    expect(run("e:", ctx).lines).toEqual(["Invalid drive specification"]);
+    expect(run("a:", ctx).lines).toEqual(["Not ready reading drive A"]);
+    expect(run("dir a:\\", ctx).lines).toEqual(["Not ready reading drive A"]);
+    expect(run("type e:\\x.txt", ctx).lines).toEqual(["Invalid drive specification"]);
+  });
+
+  it("lists another drive with its label, its own directory and free space", () => {
+    const lines = run("dir D:\\music", withDrives()).lines;
+    expect(lines[1]).toBe(" Volume in drive D is DREAMDESK_CD");
+    expect(lines[2]).toBe(" Directory of D:\\music");
+    expect(lines.some((l) => l.endsWith(" song.mp3"))).toBe(true);
+    expect(fromEnd(lines, 1)).toMatch(/Dir\(s\)\s+0 bytes free$/);
+    expect(run("dir d:", withDrives({ cwds: { D: "/music" } })).lines[2]).toBe(" Directory of D:\\music");
+    expect(run("dir", withDrives({ drives: { D: { fs: new VirtualFS() } } })).lines[1]).toBe(" Volume in drive C is DREAMDESK");
+    expect(run("dir d:\\", withDrives({ drives: { D: { fs: new VirtualFS() } } })).lines[1]).toBe(" Volume in drive D has no label");
+  });
+
+  it("CD on another drive changes its directory there, not the current drive", () => {
+    const ctx = withDrives();
+    expect(run("cd d:\\music", ctx)).toEqual({ lines: [], cwds: { D: "/music" } });
+    expect(run("cd d:", withDrives({ cwds: { D: "/music" } })).lines).toEqual(["D:\\music"]);
+    expect(run("cd", ctx).lines).toEqual(["C:\\docs"]);
+    expect(run("cd d:\\nope", ctx).lines).toEqual(["Invalid directory"]);
+  });
+
+  it("forgets a directory a drive no longer has", () => {
+    expect(run("cd d:", withDrives({ cwds: { D: "/gone" } })).lines).toEqual(["D:\\"]);
+  });
+
+  it("reads and opens files on another drive", () => {
+    const opened: [string, string][] = [];
+    const ctx = withDrives({ open: (path, drive) => { opened.push([path, drive]); return true; } });
+    expect(run("type d:\\README.TXT", ctx).lines).toEqual(["on the cd"]);
+    expect(run("start d:\\music\\song.mp3", ctx).lines).toEqual([]);
+    expect(opened).toEqual([["/music/song.mp3", "D"]]);
+  });
+
+  it("copies between drives, and moves (copy, then delete the original)", () => {
+    const ctx = withDrives();
+    expect(run("copy d:\\music\\song.mp3 c:\\", ctx).lines).toEqual(["        1 file(s) copied"]);
+    expect(ctx.fs.readFile("/song.mp3")).toBe("/music/song.mp3");
+    expect(run("copy d:\\*.txt", ctx).lines).toEqual(["        1 file(s) copied"]);
+    expect(ctx.fs.readFile("/docs/readme.txt")).toBe("on the cd");
+
+    const floppy = new VirtualFS();
+    const two = withDrives({ drives: { ...withDrives().drives, A: { fs: floppy } } });
+    expect(run("move todo.txt a:\\", two).lines).toEqual(["        1 file(s) moved"]);
+    expect(floppy.readFile("/todo.txt")).toBe("milk");
+    expect(two.fs.exists("/docs/todo.txt")).toBe(false);
+  });
+
+  it("refuses every change on a read-only drive, with Access denied", () => {
+    const ctx = withDrives();
+    const before = ctx.drives!.D.fs!.serialize();
+    expect(run("copy todo.txt d:\\", ctx).lines).toEqual(["Access denied"]);
+    expect(run("md d:\\new", ctx).lines).toEqual(["Access denied"]);
+    expect(run("del d:\\readme.txt", ctx).lines).toEqual(["Access denied"]);
+    expect(run("ren d:\\readme.txt x.txt", ctx).lines).toEqual(["Access denied"]);
+    expect(run("move d:\\readme.txt c:\\", ctx).lines).toEqual(["Access denied"]);
+    expect(ctx.fs.exists("/readme.txt")).toBe(false); // nothing half-moved
+    expect(ctx.drives!.D.fs!.serialize()).toBe(before);
+    // On the CD itself too
+    const onD = withDrives({ fs: ctx.drives!.D.fs!, drive: "D", cwd: "/", label: "DREAMDESK_CD" });
+    expect(run("md new", onD).lines).toEqual(["Access denied"]);
+  });
+
+  it("refuses to copy to a full drive, but copies from it", () => {
+    const floppy = new VirtualFS();
+    const ctx = withDrives({ drives: { A: { fs: floppy, diskFull: true } }, diskFull: false });
+    expect(run("copy todo.txt a:\\", ctx).lines).toEqual(["Insufficient disk space", "        0 file(s) copied"]);
+    expect(floppy.exists("/todo.txt")).toBe(false);
+  });
+});
