@@ -20,9 +20,13 @@ const full = (message: string) => new DOMException(message, "QuotaExceededError"
  */
 class DiskBackend implements VolumeBackend {
   readonly name: BackendName;
+  private readonly inner: VolumeBackend;
+  private readonly capacity: number;
   private used = 0;
 
-  constructor(private readonly inner: VolumeBackend, private readonly capacity: number) {
+  constructor(inner: VolumeBackend, capacity: number) {
+    this.inner = inner;
+    this.capacity = capacity;
     this.name = inner.name;
   }
 
