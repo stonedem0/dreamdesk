@@ -413,6 +413,14 @@ describe("drives", () => {
     expect(run("md new", onD).lines).toEqual(["Access denied"]);
   });
 
+  it("refuses to copy more than the destination has room for", () => {
+    const floppy = new VirtualFS();
+    const ctx = withDrives({ drives: { A: { fs: floppy, bytesFree: 4 } } });
+    expect(run("copy todo.txt a:\\", ctx).lines).toEqual(["        1 file(s) copied"]); // "milk": 4 bytes
+    expect(run("copy readme.txt a:\\", ctx).lines).toEqual(["Insufficient disk space", "        0 file(s) copied"]);
+    expect(floppy.exists("/readme.txt")).toBe(false);
+  });
+
   it("refuses to copy to a full drive, but copies from it", () => {
     const floppy = new VirtualFS();
     const ctx = withDrives({ drives: { A: { fs: floppy, diskFull: true } }, diskFull: false });

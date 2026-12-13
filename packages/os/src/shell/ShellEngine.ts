@@ -364,8 +364,11 @@ const transfer = (move: boolean): Command => (args, drives) => {
   if (!dest || (!intoFolder && (found.names.length > 1 || !isDir(dest.drive.fs, parentOf(dest.path))))) return out(INVALID_DIRECTORY);
   const from = found.at;
   const sameDrive = from.letter === dest.letter;
-  // A move on one drive only renames; anything else writes to the destination
-  if ((!move || !sameDrive) && dest.drive.diskFull) return out(DISK_FULL, done(0));
+  // A move on one drive only renames; anything else writes to the destination, which needs the room
+  const writes = !move || !sameDrive;
+  if (writes && dest.drive.fs.readOnly) return out(ACCESS_DENIED);
+  const needed = found.names.reduce((n, name) => n + sizeOf(from.drive.fs.stat(join(from.path, name))), 0);
+  if (writes && (dest.drive.diskFull || (dest.drive.bytesFree !== undefined && needed > dest.drive.bytesFree))) return out(DISK_FULL, done(0));
 
   let count = 0;
   for (const name of found.names) {

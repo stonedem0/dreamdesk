@@ -94,6 +94,25 @@ await persistStorage(); // ask the browser not to clear the site's storage when 
 
 On OPFS and IndexedDB, space is the whole site's (they share one quota); on localStorage it's counted against that store's own ~5 million characters.
 
+### A floppy: `Floppy`
+
+A drive whose disk comes and goes. `insert(files)` puts in a disk holding them (paths may have folders: `notes/todo.txt`); while it's in, `volume` is an ordinary `Volume` (kind `floppy`, no label) to read and write. `eject()` saves, empties the drive and gives back every file, to download, with `zipFiles` to pack them. The disk stays in the drive across reloads until it's ejected.
+
+```ts
+import { Floppy, pickBackend, zipFiles } from "@dreamdesk/os";
+
+const a = new Floppy({ backend: await pickBackend("my-A") });
+await a.mount();                                  // a disk left in the drive is still there
+a.onChange(() => render());                       // a disk went in or came out
+await a.insert([{ path: "notes.txt", content: "hi", modified: file.lastModified }]);
+a.volume?.fs.writeFile("/more.txt", "...");
+const zip = zipFiles(await a.eject());            // a Uint8Array: new Blob([zip], { type: "application/zip" })
+```
+
+A disk holds 1,457,664 bytes (`FLOPPY_CAPACITY`, or `capacity`): files that don't fit aren't inserted (`QuotaExceededError`), and a save past it fails like a full disk (`diskFull`, `onSaveError`). The count is of the saved tree, names and dates included. Text files only, as everywhere in `VirtualFS`.
+
+`zipFiles(entries)` packs `{ path, content, modified }` text files into a zip (stored, UTF-8 names) that any unzip reads.
+
 ## Windows and apps: `ProcessManager`
 
 ```ts
