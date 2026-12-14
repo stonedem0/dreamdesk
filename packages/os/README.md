@@ -48,7 +48,7 @@ isBinary(fs.stat("/photo.png"));     // true
 fileSize(fs.stat("/photo.png"));     // in bytes, a text file's as UTF-8
 ```
 
-`serialize()` keeps binary files inline as base64; a tree saved before binary files loads as it was.
+`serialize()` keeps binary files inline as base64; a tree saved before binary files loads as it was. A binary file whose saved bytes can't be read loads empty and is listed in `fs.damaged`, so one damaged file doesn't cost the rest of the drive. Bytes are copied in by `writeFile` and out by `readBytes`, so no two files, and no caller, share them.
 
 `useFSVersion(fs)` re-renders a React component when the files change.
 

@@ -5,6 +5,7 @@ import { Floppy, FLOPPY_CAPACITY } from "../fs/Floppy";
 import { fileSize, isBinary, VirtualFS } from "../fs/VirtualFS";
 import { cp437, executeCommand } from "../shell/ShellEngine";
 import { zipFiles } from "../fs/zip";
+import { Volume } from "../fs/Volume";
 
 // A PNG's first bytes: \x89PNG\r\n, then Ctrl+Z, then more
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
@@ -46,6 +47,47 @@ describe("binary files", () => {
     } }));
     expect(old.readFile("/a.txt")).toBe("from before");
     expect(isBinary(old.stat("/a.txt"))).toBe(false);
+  });
+
+  it("one damaged file loads empty and is named, and the rest of the drive loads as it was", async () => {
+    const tree = JSON.stringify({ kind: "dir", name: "", created: 1, modified: 1, children: {
+      pics: { kind: "dir", name: "pics", created: 1, modified: 1, children: {
+        "bad.png": { kind: "file", name: "bad.png", encoding: "base64", content: "@@not base64@@", created: 1, modified: 1 },
+        "good.png": { kind: "file", name: "good.png", encoding: "base64", content: toBase64(PNG), created: 1, modified: 1 },
+      } },
+      "note.txt": { kind: "file", name: "note.txt", content: "still here", created: 1, modified: 1 },
+    } });
+    const fs = new VirtualFS();
+    fs.deserialize(tree);
+    expect(fs.damaged).toEqual(["/pics/bad.png"]);
+    expect(fs.readBytes("/pics/bad.png")).toEqual(new Uint8Array(0));
+    expect(fs.readBytes("/pics/good.png")).toEqual(PNG);
+    expect(fs.readFile("/note.txt")).toBe("still here");
+
+    // On a volume: it mounts with everything, so the next save doesn't empty the drive
+    const backend = new MemoryBackend();
+    await backend.save(tree);
+    const volume = new Volume({ letter: "C", label: "", kind: "hard-disk", backend });
+    await volume.mount();
+    expect(volume.loadError).toBeNull();
+    expect(volume.fs.readFile("/note.txt")).toBe("still here");
+    expect(volume.fs.damaged).toEqual(["/pics/bad.png"]);
+  });
+
+  it("never share bytes: not between two files, nor with whoever wrote or read them", () => {
+    const fs = new VirtualFS();
+    const mine = PNG.slice();
+    fs.writeFile("/a.png", mine);
+    mine[0] = 0;
+    expect(fs.readBytes("/a.png")[0]).toBe(0x89);
+    fs.readBytes("/a.png")[1] = 0;
+    expect(fs.readBytes("/a.png")).toEqual(PNG);
+    const c = new VirtualFS();
+    c.writeFile("/x.png", PNG);
+    const a = new VirtualFS();
+    executeCommand("copy x.png a:\\", { fs: c, cwd: "/", drives: { C: { fs: c }, A: { fs: a } } });
+    expect(a.stat("/x.png")).not.toBe(c.stat("/x.png"));
+    expect((a.stat("/x.png") as { content: Uint8Array }).content).not.toBe((c.stat("/x.png") as { content: Uint8Array }).content);
   });
 
   it("base64 round-trips every byte, in pieces big enough to need chunking", () => {

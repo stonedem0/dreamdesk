@@ -184,9 +184,11 @@ export class VirtualFS {
     return textOf(this.file(path).content);
   }
 
-  /** A file's bytes: a binary file's own, a text file's text as UTF-8. */
+  /** A file's bytes (a copy): a binary file's own, a text file's text as UTF-8. */
   readBytes(path: string): Uint8Array {
-    return bytesOf(this.file(path).content);
+    // A copy: changing it can't change the file behind its back
+    const { content } = this.file(path);
+    return typeof content === "string" ? bytesOf(content) : content.slice();
   }
 
   private file(path: string): FSFile {
@@ -199,6 +201,8 @@ export class VirtualFS {
   /** Writes a text file (a string) or a binary one (bytes), making it or replacing what it held. */
   writeFile(path: string, content: string | Uint8Array): void {
     this.writable(path);
+    // Bytes are copied in, so two files (COPY) or a caller reusing its buffer never share them
+    if (typeof content !== "string") content = content.slice();
     const norm = this.normalize(path);
     const existing = this.getNode(norm);
 
@@ -299,11 +303,24 @@ export class VirtualFS {
     this.emit({ type: "modified", path: "/" });
   }
 
+  /**
+   * Binary files whose saved bytes couldn't be read at the last deserialize(): they're there,
+   * empty, so one damaged file doesn't cost the rest of the drive.
+   */
+  damaged: string[] = [];
+
   deserialize(data: string): void {
-    const deserializeNode = (s: SerializedNode): FSNode => {
+    const damaged: string[] = [];
+    const deserializeNode = (s: SerializedNode, path: string): FSNode => {
       if (s.kind === "file") {
         const { name, content, created, modified } = s;
-        return { kind: "file", name, content: s.encoding === "base64" ? fromBase64(content) : content, created, modified };
+        if (s.encoding !== "base64") return { kind: "file", name, content, created, modified };
+        try {
+          return { kind: "file", name, content: fromBase64(content), created, modified };
+        } catch {
+          damaged.push(path);
+          return { kind: "file", name, content: new Uint8Array(0), created, modified };
+        }
       }
       return {
         kind: "dir",
@@ -311,11 +328,12 @@ export class VirtualFS {
         created: s.created,
         modified: s.modified,
         children: new Map(
-          Object.entries(s.children).map(([k, v]) => [k, deserializeNode(v)])
+          Object.entries(s.children).map(([k, v]) => [k, deserializeNode(v, `${path === "/" ? "" : path}/${k}`)])
         ),
       };
     };
     const parsed = JSON.parse(data) as SerializedNode;
-    this.root = deserializeNode(parsed) as FSDir;
+    this.root = deserializeNode(parsed, "/") as FSDir;
+    this.damaged = damaged;
   }
 }
