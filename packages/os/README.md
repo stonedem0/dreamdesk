@@ -77,6 +77,8 @@ addEventListener("pagehide", () => void c.flush());       // save before the tab
 
 `pickBackend(name)` tries each of these for real and uses the first that works: the browser's private file system (OPFS), IndexedDB, localStorage (about 5 MB for the whole site), then memory (nothing kept). It never throws.
 
+Binary files' bytes are kept apart from the tree where the backend can (`backend.blobs`: OPFS keeps them in a folder beside the tree's file, IndexedDB in a database of its own, memory in a map), so a photo is written once, not with every save. The volume saves the bytes the store lacks first (asked afresh at each save, so bytes another tab deleted are written back), then the tree, and only then deletes bytes its own tree stopped using (never another tab's), so a save stopped part-way never leaves the tree pointing at bytes that aren't there. A drive of text never touches the blob store to mount. A file whose bytes are missing at mount loads empty and is listed in `fs.damaged`. localStorage, a floppy and a CD keep bytes inline, as base64. `fs.snapshot()` gives the tree and the bytes apart, by id.
+
 A failed save is never dropped quietly: `onSaveError` listeners hear about it, the files stay in memory, and the next change tries again.
 
 A CD is a `readOnly` volume on a `BundleBackend`: files that ship with the site. Its `fs` can be read, and every change throws `Access denied` (as does any `new VirtualFS({ readOnly: true })`); its space is what it holds, with nothing free.

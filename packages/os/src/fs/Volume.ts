@@ -1,6 +1,6 @@
-import type { VolumeBackend } from "./backends";
+import type { BlobStore, VolumeBackend } from "./backends";
 import { isDiskFull, type DiskSpace } from "./space";
-import { VirtualFS } from "./VirtualFS";
+import { blobsIn, VirtualFS } from "./VirtualFS";
 
 export type VolumeKind = "hard-disk" | "cd-rom" | "floppy";
 
@@ -26,6 +26,8 @@ export interface VolumeOptions {
  * A drive: a VirtualFS on a storage backend. The files live in memory, so
  * apps read and write them synchronously as before; the volume loads them
  * once when mounted and saves the whole tree shortly after every change.
+ * On a backend that keeps bytes apart (`blobs`), each binary file's bytes are
+ * written once, not with every save of the tree.
  */
 export class Volume {
   readonly letter: string;
@@ -50,6 +52,11 @@ export class Volume {
   private frozen = false;
   /** The last save failed because the browser's storage is full. */
   private full = false;
+  /**
+   * The ids of the bytes this volume's own tree has used (as loaded, saved, or written for a save):
+   * the only ones it ever deletes. Bytes another tab wrote, or left over from elsewhere, it leaves alone.
+   */
+  private known = new Set<string>();
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
@@ -131,7 +138,25 @@ export class Volume {
       this.isMounted = true;
       return;
     }
-    const readSaved = saved ? this.read(saved) : false;
+    // The bytes the tree refers to, kept apart: read before the tree, which can't load without them
+    let bytes: Map<string, Uint8Array> | undefined;
+    const blobs = this.backend.blobs;
+    const ids = blobs && saved ? blobsIn(saved) : [];
+    // Only the bytes the tree needs: a drive of text never touches the blob store to mount
+    if (blobs && ids.length) {
+      try {
+        const found = await Promise.all(ids.map((id) => blobs.get(id)));
+        bytes = new Map(ids.flatMap((id, i) => (found[i] ? [[id, found[i]] as const] : [])));
+        this.known = new Set(ids);
+      } catch (error) {
+        // As above: the files may be there, so start empty and never save over them
+        this.unreadable = error;
+        this.frozen = true;
+        this.isMounted = true;
+        return;
+      }
+    }
+    const readSaved = saved ? this.read(saved, bytes) : false;
     if (!readSaved) {
       // Nothing saved yet, or it can't be read: the old copy, if there is one, is better than nothing
       const old = this.legacy?.();
@@ -142,9 +167,9 @@ export class Volume {
   }
 
   /** Reads a saved tree into fs; if it can't be read, notes why and leaves fs empty. */
-  private read(data: string): boolean {
+  private read(data: string, bytes?: ReadonlyMap<string, Uint8Array>): boolean {
     try {
-      this.fs.deserialize(data);
+      this.fs.deserialize(data, bytes);
       if (this.fs.stat("/").kind !== "dir") throw new Error(`Drive ${this.letter}: the saved files aren't a folder`);
       return true;
     } catch (error) {
@@ -181,11 +206,35 @@ export class Volume {
     while (this.saving) await this.saving;
     if (!this.dirty) return;
     this.dirty = false;
-    this.saving = this.backend.save(this.fs.serialize())
+    const blobs = this.backend.blobs;
+    this.saving = (blobs ? this.saveApart(blobs) : this.backend.save(this.fs.serialize()))
       .then(() => { this.full = false; this.savedListeners.forEach((listener) => listener()); })
       .catch((error) => { this.dirty = true; this.full = isDiskFull(error); this.report(error); })
       .finally(() => { this.saving = null; });
     await this.saving;
+  }
+
+  /**
+   * Saves in an order that can't lose a file: first the bytes the tree needs that aren't in the
+   * store (asked afresh each time: another tab may have deleted some), then the tree, and only
+   * then the bytes this volume's tree no longer uses. Stopped at any point, the saved tree still
+   * has every byte it refers to; what couldn't be deleted is tried again after the next save.
+   */
+  private async saveApart(blobs: BlobStore): Promise<void> {
+    const { tree, blobs: bytes } = this.fs.snapshot();
+    const present = new Set(await blobs.list());
+    for (const [id, data] of bytes) {
+      if (present.has(id)) continue;
+      await blobs.put(id, data);
+      this.known.add(id);
+    }
+    await this.backend.save(tree);
+    const kept = new Set(bytes.keys());
+    for (const id of this.known) {
+      if (kept.has(id)) continue;
+      try { await blobs.delete(id); } catch { kept.add(id); /* next time */ }
+    }
+    this.known = kept;
   }
 
   private report(error: unknown): void {

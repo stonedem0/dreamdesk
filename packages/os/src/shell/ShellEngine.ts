@@ -1,4 +1,4 @@
-import { fileSize, isBinary, type VirtualFS, type FSNode } from "../fs/VirtualFS";
+import { fileSize, type VirtualFS, type FSNode } from "../fs/VirtualFS";
 
 /**
  * A DOS command prompt over VirtualFS drives: DIR, CD, TYPE, COPY and friends,
@@ -200,7 +200,6 @@ function match(input: string, drives: Drives): { at: Place; names: string[] } | 
 // ── Formatting ────────────────────────────────────────────────────────────────
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-const sizeOf = fileSize;
 
 // Code page 437, the PC's characters: what DOS showed for each byte. Tab, line feed and carriage
 // return stay themselves, so lines still break where a file's do.
@@ -273,14 +272,14 @@ const dir: Command = (args, drives) => {
   ];
   const files = entries.filter((n) => n.kind === "file");
   const dirCount = entries.length - files.length + dots.length;
-  const total = files.reduce((sum, f) => sum + sizeOf(f), 0);
+  const total = files.reduce((sum, f) => sum + fileSize(f), 0);
   return out(
     "",
     volumeLine(letter, drive),
     ` Directory of ${toDosPath(folder, letter)}`,
     "",
     ...dots,
-    ...entries.map((n) => (n.kind === "dir" ? dirLine(n.modified, n.name) : fileLine(n.modified, sizeOf(n), n.name))),
+    ...entries.map((n) => (n.kind === "dir" ? dirLine(n.modified, n.name) : fileLine(n.modified, fileSize(n), n.name))),
     `${String(files.length).padStart(16)} File(s) ${thousands(total).padStart(14)} bytes`,
     `${String(dirCount).padStart(16)} Dir(s)${drive.bytesFree === undefined ? "" : ` ${thousands(drive.bytesFree).padStart(15)} bytes free`}`,
   );
@@ -348,8 +347,10 @@ const type: Command = (args, drives) => {
   if (typeof place === "string") return out(place);
   if (!place || !place.drive.fs.exists(place.path)) return out(`File not found - ${args[0]}`);
   if (isDir(place.drive.fs, place.path)) return out(ACCESS_DENIED);
+  // A binary file's own bytes, not readBytes' copy of them: TYPE shows 2 KB at most
   const node = place.drive.fs.stat(place.path);
-  return out(...(isBinary(node) ? cp437(place.drive.fs.readBytes(place.path)) : place.drive.fs.readFile(place.path)).split(/\r?\n/));
+  const text = node.kind === "file" && typeof node.content !== "string" ? cp437(node.content) : place.drive.fs.readFile(place.path);
+  return out(...text.split(/\r?\n/));
 };
 
 const ren: Command = (args, drives) => {
@@ -383,7 +384,7 @@ const transfer = (move: boolean): Command => (args, drives) => {
   // A move on one drive only renames; anything else writes to the destination, which needs the room
   const writes = !move || !sameDrive;
   if (writes && dest.drive.fs.readOnly) return out(ACCESS_DENIED);
-  const needed = found.names.reduce((n, name) => n + sizeOf(from.drive.fs.stat(join(from.path, name))), 0);
+  const needed = found.names.reduce((n, name) => n + fileSize(from.drive.fs.stat(join(from.path, name))), 0);
   if (writes && (dest.drive.diskFull || (dest.drive.bytesFree !== undefined && needed > dest.drive.bytesFree))) return out(DISK_FULL, done(0));
 
   let count = 0;
