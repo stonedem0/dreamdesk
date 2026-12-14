@@ -169,31 +169,41 @@ class IndexedDbBlobStore implements BlobStore {
     this.factory = factory;
   }
 
-  private store(mode: IDBTransactionMode) {
-    this.db ??= openDb(this.factory, BLOB_DB_NAME, BLOB_STORE, () => { this.db = null; });
-    return this.db.then((db) => db.transaction(BLOB_STORE, mode));
+  /** The database, opened once. It wasn't probed with the volume's, so it gets the probe's patience: no more. */
+  private open(): Promise<IDBDatabase> {
+    const forget = () => { this.db = null; };
+    this.db ??= withTimeout(openDb(this.factory, BLOB_DB_NAME, BLOB_STORE, forget), PROBE_TIMEOUT)
+      .catch((error) => { forget(); throw error; });
+    return this.db;
   }
 
+  // Each request is made in the same step as its transaction: older Safari closed a transaction
+  // left waiting for a later step
+
   async get(id: string): Promise<Uint8Array | null> {
-    const value = await done((await this.store("readonly")).objectStore(BLOB_STORE).get(this.prefix + id));
+    const db = await this.open();
+    const value = await done(db.transaction(BLOB_STORE, "readonly").objectStore(BLOB_STORE).get(this.prefix + id));
     return value instanceof Uint8Array ? value : null;
   }
 
   async put(id: string, bytes: Uint8Array): Promise<void> {
-    const tx = await this.store("readwrite");
+    const db = await this.open();
+    const tx = db.transaction(BLOB_STORE, "readwrite");
     tx.objectStore(BLOB_STORE).put(bytes, this.prefix + id);
     await committed(tx);
   }
 
   async delete(id: string): Promise<void> {
-    const tx = await this.store("readwrite");
+    const db = await this.open();
+    const tx = db.transaction(BLOB_STORE, "readwrite");
     tx.objectStore(BLOB_STORE).delete(this.prefix + id);
     await committed(tx);
   }
 
   async list(): Promise<string[]> {
     // Every volume's keys, then this one's: a few per photo or song, and no IDBKeyRange global needed
-    const keys = await done((await this.store("readonly")).objectStore(BLOB_STORE).getAllKeys());
+    const db = await this.open();
+    const keys = await done(db.transaction(BLOB_STORE, "readonly").objectStore(BLOB_STORE).getAllKeys());
     return keys.map(String).filter((key) => key.startsWith(this.prefix)).map((key) => key.slice(this.prefix.length));
   }
 }
@@ -264,14 +274,17 @@ const notFound = (e: unknown) => e instanceof DOMException && e.name === "NotFou
 class OpfsBlobStore implements BlobStore {
   private readonly parent: FileSystemDirectoryHandle;
   private readonly name: string;
+  private dir: Promise<FileSystemDirectoryHandle> | null = null;
 
   constructor(parent: FileSystemDirectoryHandle, name: string) {
     this.parent = parent;
     this.name = name;
   }
 
+  /** The folder, found (or made) once; asked again after a failure. */
   private folder(): Promise<FileSystemDirectoryHandle> {
-    return this.parent.getDirectoryHandle(this.name, { create: true });
+    this.dir ??= this.parent.getDirectoryHandle(this.name, { create: true }).catch((error) => { this.dir = null; throw error; });
+    return this.dir;
   }
 
   async get(id: string): Promise<Uint8Array | null> {
