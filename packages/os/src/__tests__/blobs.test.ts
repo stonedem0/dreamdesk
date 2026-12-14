@@ -76,6 +76,7 @@ describe("a volume that keeps bytes apart", () => {
     await volume.flush();
     const [id] = blobsIn((await backend.load())!);
     expect(log).toEqual([`put ${id}`, "tree"]);
+    expect(log.indexOf(`put ${id}`)).toBeLessThan(log.indexOf("tree"));
 
     log.length = 0;
     volume.fs.rm("/photo.png");
@@ -160,14 +161,49 @@ describe("a volume that keeps bytes apart", () => {
     expect(await store.list()).toEqual([]);
   });
 
-  it("clears bytes left over from a save that stopped part-way", async () => {
+  it("never deletes bytes it didn't use: another tab's, just written for its next tree", async () => {
     const { backend, store } = recorded();
-    await store.put("left-over", PNG);
+    await store.put("another-tabs", PNG);
     const volume = volumeOn(backend);
     await volume.mount();
     volume.fs.writeFile("/note.txt", "x");
     await volume.flush();
+    expect(await store.list()).toEqual(["another-tabs"]);
+  });
+
+  it("with two tabs, writes back bytes the other tab deleted while it still has the file", async () => {
+    const { backend, store } = recorded();
+    const setup = volumeOn(backend);
+    await setup.mount();
+    setup.fs.writeFile("/photo.png", PNG);
+    await setup.flush();
+    const a = volumeOn(backend);
+    const b = volumeOn(backend);
+    await a.mount();
+    await b.mount();
+    a.fs.rm("/photo.png");
+    await a.flush();
     expect(await store.list()).toEqual([]);
+    b.fs.writeFile("/note.txt", "x");
+    await b.flush();
+    // B's tree still has the photo, and its bytes are there again
+    const reload = volumeOn(backend);
+    await reload.mount();
+    expect(reload.fs.damaged).toEqual([]);
+    expect(reload.fs.readBytes("/photo.png")).toEqual(PNG);
+  });
+
+  it("mounts a drive of text without touching the blob store, even when it's broken", async () => {
+    const { backend } = recorded();
+    const text = new VirtualFS();
+    text.writeFile("/note.txt", "hi");
+    await backend.save(text.serialize());
+    const fail = async () => { throw new Error("broken"); };
+    const broken: VolumeBackend = { ...backend, blobs: { get: fail, put: fail, delete: fail, list: fail } };
+    const volume = volumeOn(broken);
+    await volume.mount();
+    expect(volume.loadError).toBeNull();
+    expect(volume.fs.readFile("/note.txt")).toBe("hi");
   });
 
   it("loads a tree saved with its bytes inline, and keeps them apart from the next save", async () => {
@@ -186,8 +222,11 @@ describe("a volume that keeps bytes apart", () => {
 
   it("doesn't save over a drive whose bytes can't be read at all", async () => {
     const { backend } = recorded();
-    const broken: VolumeBackend = { ...backend, blobs: { ...backend.blobs!, list: async () => { throw new Error("unreadable"); } } };
-    await backend.save(new VirtualFS().serialize());
+    const withPhoto = volumeOn(backend);
+    await withPhoto.mount();
+    withPhoto.fs.writeFile("/photo.png", PNG);
+    await withPhoto.flush();
+    const broken: VolumeBackend = { ...backend, blobs: { ...backend.blobs!, get: async () => { throw new Error("unreadable"); } } };
     const save = vi.spyOn(backend, "save");
     const volume = volumeOn(broken);
     await volume.mount();
