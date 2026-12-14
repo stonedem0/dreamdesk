@@ -38,6 +38,18 @@ localStorage.setItem("files", fs.serialize());
 fs.deserialize(localStorage.getItem("files")!);
 ```
 
+A file holds text (a string) or bytes (a `Uint8Array`: a picture, a song), and keeps what it was given:
+
+```ts
+fs.writeFile("/photo.png", bytes);   // a binary file
+fs.readBytes("/photo.png");          // its bytes (a text file's come back as UTF-8)
+fs.readFile("/photo.png");           // its bytes read as UTF-8: what a text-only app would show
+isBinary(fs.stat("/photo.png"));     // true
+fileSize(fs.stat("/photo.png"));     // in bytes, a text file's as UTF-8
+```
+
+`serialize()` keeps binary files inline as base64; a tree saved before binary files loads as it was. A binary file whose saved bytes can't be read loads empty and is listed in `fs.damaged`, so one damaged file doesn't cost the rest of the drive. Bytes are copied in by `writeFile` and out by `readBytes`, so no two files, and no caller, share them.
+
 `useFSVersion(fs)` re-renders a React component when the files change.
 
 ## Drives: `Volume` and `pickBackend`
@@ -109,9 +121,9 @@ a.volume?.fs.writeFile("/more.txt", "...");
 const zip = zipFiles(await a.eject());            // a Uint8Array: new Blob([zip], { type: "application/zip" })
 ```
 
-A disk holds 1,457,664 bytes (`FLOPPY_CAPACITY`, or `capacity`): files that don't fit aren't inserted (`QuotaExceededError`), and a save past it fails like a full disk (`diskFull`, `onSaveError`). The count is of the saved tree, names and dates included. Text files only, as everywhere in `VirtualFS`.
+A disk holds 1,457,664 bytes (`FLOPPY_CAPACITY`, or `capacity`): files that don't fit aren't inserted (`QuotaExceededError`), and a save past it fails like a full disk (`diskFull`, `onSaveError`). What's counted is each file's bytes (a picture's own, not its base64) and 32 bytes for every file and folder's directory entry, as on a FAT disk.
 
-`zipFiles(entries)` packs `{ path, content, modified }` text files into a zip (stored, UTF-8 names) that any unzip reads.
+`zipFiles(entries)` packs `{ path, content, modified }` files, text or bytes, into a zip (stored, UTF-8 names) that any unzip reads.
 
 ## Windows and apps: `ProcessManager`
 

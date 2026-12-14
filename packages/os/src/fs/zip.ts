@@ -1,7 +1,8 @@
 /** A file to put in a zip: its path inside it ("notes/todo.txt"), its text, and when it last changed. */
 export interface ZipEntry {
   path: string;
-  content: string;
+  /** Text (written as UTF-8) or bytes. */
+  content: string | Uint8Array;
   modified?: number;
 }
 
@@ -41,7 +42,7 @@ export function zipFiles(entries: ZipEntry[]): Uint8Array {
   let offset = 0;
   for (const entry of entries) {
     const name = utf8.encode(entry.path);
-    const data = utf8.encode(entry.content);
+    const data = typeof entry.content === "string" ? utf8.encode(entry.content) : entry.content;
     const crc = crc32(data);
     const { date, time } = dosTime(entry.modified ?? Date.now());
 

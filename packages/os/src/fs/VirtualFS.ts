@@ -1,7 +1,10 @@
+import { fromBase64, toBase64 } from "./base64";
+
 export interface FSFile {
   kind: "file";
   name: string;
-  content: string;
+  /** A text file's text, or a binary file's bytes (a picture, a song). */
+  content: string | Uint8Array;
   created: number;
   modified: number;
 }
@@ -26,9 +29,11 @@ export type WatchCallback = (event: FSEvent) => void;
 
 // ── Serialization types (Maps don't JSON-serialize directly) ──────────────────
 
-interface SerializedFile {
+export interface SerializedFile {
   kind: "file";
   name: string;
+  /** A binary file's bytes as base64; a text file (and every file saved before binary ones) has none. */
+  encoding?: "base64";
   content: string;
   created: number;
   modified: number;
@@ -43,6 +48,37 @@ interface SerializedDir {
 }
 
 type SerializedNode = SerializedFile | SerializedDir;
+
+const utf8 = new TextEncoder();
+
+/** Whether a file holds bytes (a picture, a song) rather than text. */
+export function isBinary(node: FSNode): boolean {
+  return node.kind === "file" && typeof node.content !== "string";
+}
+
+/** A file's size in bytes (a text file's as UTF-8); 0 for a folder. */
+export function fileSize(node: FSNode): number {
+  if (node.kind !== "file") return 0;
+  return typeof node.content === "string" ? utf8.encode(node.content).length : node.content.length;
+}
+
+/** A file's bytes: a binary file's own, a text file's text as UTF-8. */
+export function bytesOf(content: string | Uint8Array): Uint8Array {
+  return typeof content === "string" ? utf8.encode(content) : content;
+}
+
+/** A file's text: a text file's own, a binary file's bytes read as UTF-8 (what a text-only app would show). */
+export function textOf(content: string | Uint8Array): string {
+  return typeof content === "string" ? content : new TextDecoder().decode(content);
+}
+
+/** A file as VirtualFS saves it: binary files' bytes as base64. */
+export function serializeFile(file: Omit<FSFile, "kind"> & { kind?: "file" }): SerializedFile {
+  const { name, content, created, modified } = file;
+  return typeof content === "string"
+    ? { kind: "file", name, content, created, modified }
+    : { kind: "file", name, encoding: "base64", content: toBase64(content), created, modified };
+}
 
 // ── VirtualFS ─────────────────────────────────────────────────────────────────
 
@@ -143,15 +179,30 @@ export class VirtualFS {
     return this.getNode(this.normalize(path)) !== null;
   }
 
+  /** A file's text. A binary file's bytes come back read as UTF-8: use readBytes for them. */
   readFile(path: string): string {
+    return textOf(this.file(path).content);
+  }
+
+  /** A file's bytes (a copy): a binary file's own, a text file's text as UTF-8. */
+  readBytes(path: string): Uint8Array {
+    // A copy: changing it can't change the file behind its back
+    const { content } = this.file(path);
+    return typeof content === "string" ? bytesOf(content) : content.slice();
+  }
+
+  private file(path: string): FSFile {
     const node = this.getNode(this.normalize(path));
     if (!node) throw new Error(`File not found: ${path}`);
     if (node.kind !== "file") throw new Error(`Not a file: ${path}`);
-    return node.content;
+    return node;
   }
 
-  writeFile(path: string, content: string): void {
+  /** Writes a text file (a string) or a binary one (bytes), making it or replacing what it held. */
+  writeFile(path: string, content: string | Uint8Array): void {
     this.writable(path);
+    // Bytes are copied in, so two files (COPY) or a caller reusing its buffer never share them
+    if (typeof content !== "string") content = content.slice();
     const norm = this.normalize(path);
     const existing = this.getNode(norm);
 
@@ -234,7 +285,7 @@ export class VirtualFS {
 
   serialize(): string {
     const serializeNode = (node: FSNode): SerializedNode => {
-      if (node.kind === "file") return { ...node };
+      if (node.kind === "file") return serializeFile(node);
       return {
         kind: "dir",
         name: node.name,
@@ -252,20 +303,37 @@ export class VirtualFS {
     this.emit({ type: "modified", path: "/" });
   }
 
+  /**
+   * Binary files whose saved bytes couldn't be read at the last deserialize(): they're there,
+   * empty, so one damaged file doesn't cost the rest of the drive.
+   */
+  damaged: string[] = [];
+
   deserialize(data: string): void {
-    const deserializeNode = (s: SerializedNode): FSNode => {
-      if (s.kind === "file") return { ...s };
+    const damaged: string[] = [];
+    const deserializeNode = (s: SerializedNode, path: string): FSNode => {
+      if (s.kind === "file") {
+        const { name, content, created, modified } = s;
+        if (s.encoding !== "base64") return { kind: "file", name, content, created, modified };
+        try {
+          return { kind: "file", name, content: fromBase64(content), created, modified };
+        } catch {
+          damaged.push(path);
+          return { kind: "file", name, content: new Uint8Array(0), created, modified };
+        }
+      }
       return {
         kind: "dir",
         name: s.name,
         created: s.created,
         modified: s.modified,
         children: new Map(
-          Object.entries(s.children).map(([k, v]) => [k, deserializeNode(v)])
+          Object.entries(s.children).map(([k, v]) => [k, deserializeNode(v, `${path === "/" ? "" : path}/${k}`)])
         ),
       };
     };
     const parsed = JSON.parse(data) as SerializedNode;
-    this.root = deserializeNode(parsed) as FSDir;
+    this.root = deserializeNode(parsed, "/") as FSDir;
+    this.damaged = damaged;
   }
 }
