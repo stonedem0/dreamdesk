@@ -46,7 +46,7 @@ type FSFile = { kind: "file"; name; content: string | Uint8Array; created; modif
 - `writeFile(path, string | Uint8Array)`: a string makes a text file, bytes a binary one
 - `readFile(path): string`: a text file's text; a binary file's bytes decoded as utf-8 (replacement characters where they aren't), which is what an app that only knows text would show
 - `readBytes(path): Uint8Array`: any file's bytes (text encoded as utf-8)
-- `stat(path)` gains `size` (bytes) and `binary`; `isBinary(node)` helper
+- `fileSize(node)` (bytes, a text file's as utf-8) and `isBinary(node)`, for what `stat` and `ls` return
 - `serialize()` / `deserialize()` keep working on their own: binary files go inline as base64 (`{ kind: "file", encoding: "base64", content: "..." }`). a tree saved before this has no `encoding` and loads as text
 - `snapshot()`: the tree with each binary file replaced by a reference (`{ kind: "file", blob: "<id>", size }`) plus the bytes to store, for volumes that keep bytes apart (below). every binary file gets an id when written (`crypto.randomUUID()`); a rewrite gets a new id
 
@@ -96,14 +96,14 @@ a crash after 1 leaves unused bytes (deleted next time); a crash after 2 leaves 
 
 ### the shell
 
-- `DIR`: sizes from `stat().size`, so a 2 MB photo shows 2,097,152 bytes
+- `DIR`: sizes from `fileSize`, so a 2 MB photo shows 2,097,152 bytes
 - `COPY`, `MOVE`, `DEL`, `REN`, `MD`, `RD`: binary files whole, between any drives; `COPY`'s room check counts bytes
-- `TYPE` on a binary file prints its bytes as characters, up to the first 2 KB, the gibberish dos showed
+- `TYPE` on a binary file prints its bytes in code page 437 up to the first ctrl+z (end of file to dos) and at most 2 KB, the gibberish dos showed (a png stops after `ëPNG`)
 - `START photo.jpg` opens it in the viewer (through the host's `open`)
 
 ### the floppy and the zip
 
-- `Floppy.insert` takes binary files; the 1.44 MB count is bytes. a photo that fits goes in, one that doesn't says so
+- `Floppy.insert` takes binary files; the 1.44 MB count is bytes (a file's own, not its base64) plus 32 for each directory entry, as on fat. a photo that fits goes in, one that doesn't says so
 - `ZipEntry.content: string | Uint8Array`; eject downloads pictures and songs whole
 - dd-desktop stops leaving non-text files off a disk
 

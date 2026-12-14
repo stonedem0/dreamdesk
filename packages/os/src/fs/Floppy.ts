@@ -1,22 +1,35 @@
 import type { BackendName, VolumeBackend } from "./backends";
 import type { DiskSpace } from "./space";
-import { VirtualFS } from "./VirtualFS";
+import { fileSize, serializeFile, VirtualFS, type SerializedFile } from "./VirtualFS";
 import { Volume } from "./Volume";
 import type { ZipEntry } from "./zip";
 
 /** A 3½-inch high-density floppy, as Windows formatted it: 1,457,664 bytes. */
 export const FLOPPY_CAPACITY = 1_457_664;
 
-type SavedFile = { kind: "file"; name: string; content: string; created: number; modified: number };
-type SavedDir = { kind: "dir"; name: string; children: Record<string, SavedFile | SavedDir>; created: number; modified: number };
+type SavedDir = { kind: "dir"; name: string; children: Record<string, SerializedFile | SavedDir>; created: number; modified: number };
 
-const bytes = (data: string) => new TextEncoder().encode(data).length;
+/** What each file and folder's directory entry takes on the disk, as on a FAT floppy. */
+const ENTRY = 32;
+
+/** The bytes a saved tree takes on the disk: its files' own bytes (not their base64), and an entry for each file and folder. */
+function used(data: string): number {
+  if (!data) return 0;
+  const count = (node: SerializedFile | SavedDir): number => {
+    if (node.kind === "dir") return Object.values(node.children).reduce((n, child) => n + ENTRY + count(child), 0);
+    if (node.encoding !== "base64") return new TextEncoder().encode(node.content).length;
+    const padding = node.content.endsWith("==") ? 2 : node.content.endsWith("=") ? 1 : 0;
+    return (node.content.length / 4) * 3 - padding;
+  };
+  try { return count(JSON.parse(data) as SavedDir); } catch { return new TextEncoder().encode(data).length; }
+}
+
 const full = (message: string) => new DOMException(message, "QuotaExceededError");
 
 /**
  * Storage that holds no more than a disk does: a save past `capacity` is refused the way the
  * browser refuses one past its quota, so the volume reports the disk as full. What's counted is
- * the saved tree, so a little goes on names and dates, as a real disk's directory took room.
+ * each file's bytes plus a directory entry for every file and folder, as on a real disk.
  */
 class DiskBackend implements VolumeBackend {
   readonly name: BackendName;
@@ -32,12 +45,12 @@ class DiskBackend implements VolumeBackend {
 
   async load(): Promise<string | null> {
     const data = await this.inner.load();
-    this.used = data ? bytes(data) : 0;
+    this.used = data ? used(data) : 0;
     return data;
   }
 
   async save(data: string): Promise<void> {
-    const size = bytes(data);
+    const size = used(data);
     if (size > this.capacity) throw full("There is not enough space on the disk");
     await this.inner.save(data);
     this.used = size;
@@ -115,6 +128,7 @@ export class Floppy {
     // The disk's tree as VirtualFS saves it, each file keeping its own date, as copying to a floppy did
     const now = Date.now();
     const tree: SavedDir = { kind: "dir", name: "", children: {}, created: now, modified: now };
+    let size = 0;
     for (const file of files) {
       const parts = file.path.split("/").filter(Boolean);
       const name = parts.pop();
@@ -124,12 +138,14 @@ export class Floppy {
         const next = dir.children[part];
         if (next?.kind === "dir") { dir = next; continue; }
         dir = dir.children[part] = { kind: "dir", name: part, children: {}, created: now, modified: now };
+        size += ENTRY;
       }
       const time = file.modified ?? now;
-      dir.children[name] = { kind: "file", name, content: file.content, created: time, modified: time };
+      size += ENTRY + fileSize({ kind: "file", name, content: file.content, created: time, modified: time });
+      if (size > this.capacity) throw full("The files don't fit on the disk");
+      dir.children[name] = serializeFile({ name, content: file.content, created: time, modified: time });
     }
     const data = JSON.stringify(tree);
-    if (bytes(data) > this.capacity) throw full("The files don't fit on the disk");
     await this.backend.save(data);
     await this.load();
     this.changed();

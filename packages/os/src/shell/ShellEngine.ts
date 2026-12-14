@@ -1,4 +1,4 @@
-import type { VirtualFS, FSNode } from "../fs/VirtualFS";
+import { fileSize, isBinary, type VirtualFS, type FSNode } from "../fs/VirtualFS";
 
 /**
  * A DOS command prompt over VirtualFS drives: DIR, CD, TYPE, COPY and friends,
@@ -200,7 +200,22 @@ function match(input: string, drives: Drives): { at: Place; names: string[] } | 
 // ── Formatting ────────────────────────────────────────────────────────────────
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-const sizeOf = (node: FSNode) => (node.kind === "file" ? new TextEncoder().encode(node.content).length : 0);
+const sizeOf = fileSize;
+
+// Code page 437, the PC's characters: what DOS showed for each byte. Tab, line feed and carriage
+// return stay themselves, so lines still break where a file's do.
+const CP437_LOW = " ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼";
+const CP437_HIGH = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
+/** TYPE on a binary file: its bytes as DOS printed them, up to the first Ctrl+Z (end of file to DOS) and at most 2 KB. */
+export function cp437(bytes: Uint8Array): string {
+  const end = bytes.indexOf(0x1a);
+  let text = "";
+  for (const b of bytes.subarray(0, Math.min(end === -1 ? bytes.length : end, 2048))) {
+    text += b === 9 || b === 10 || b === 13 ? String.fromCharCode(b) : b < 32 ? CP437_LOW[b] : b === 127 ? "⌂" : b < 128 ? String.fromCharCode(b) : CP437_HIGH[b - 128];
+  }
+  return text;
+}
+
 const thousands = (n: number) => n.toLocaleString("en-US");
 
 function stamp(time: number): string {
@@ -333,7 +348,8 @@ const type: Command = (args, drives) => {
   if (typeof place === "string") return out(place);
   if (!place || !place.drive.fs.exists(place.path)) return out(`File not found - ${args[0]}`);
   if (isDir(place.drive.fs, place.path)) return out(ACCESS_DENIED);
-  return out(...place.drive.fs.readFile(place.path).split(/\r?\n/));
+  const node = place.drive.fs.stat(place.path);
+  return out(...(isBinary(node) ? cp437(place.drive.fs.readBytes(place.path)) : place.drive.fs.readFile(place.path)).split(/\r?\n/));
 };
 
 const ren: Command = (args, drives) => {
@@ -380,7 +396,8 @@ const transfer = (move: boolean): Command => (args, drives) => {
       if (dest.drive.fs.exists(target.path)) dest.drive.fs.rm(target.path);
       dest.drive.fs.mv(source.path, target.path);
     } else {
-      dest.drive.fs.writeFile(target.path, from.drive.fs.readFile(source.path));
+      const file = from.drive.fs.stat(source.path);
+      if (file.kind === "file") dest.drive.fs.writeFile(target.path, file.content);
       if (move) from.drive.fs.rm(source.path);
     }
     count++;

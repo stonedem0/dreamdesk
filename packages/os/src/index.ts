@@ -1,5 +1,5 @@
 // L3.1 — Virtual filesystem
-export { VirtualFS } from "./fs/VirtualFS";
+export { VirtualFS, isBinary, fileSize, bytesOf, textOf } from "./fs/VirtualFS";
 export type { FSNode, FSFile, FSDir, FSEvent, WatchCallback, VirtualFSOptions } from "./fs/VirtualFS";
 export { LocalStorageAdapter } from "./fs/FSAdapter";
 export type { FSAdapter } from "./fs/FSAdapter";
