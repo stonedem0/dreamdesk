@@ -37,7 +37,7 @@ describe("binary files", () => {
     const saved = fs.serialize();
     const back = new VirtualFS();
     back.deserialize(saved);
-    expect(same(back.readBytes("/pics/big.jpg") as Uint8Array, big(300_000))).toBe(true);
+    expect(same(back.readBytes("/pics/big.jpg"), big(300_000))).toBe(true);
     expect(back.readFile("/note.txt")).toBe("hi");
     expect(isBinary(back.stat("/note.txt"))).toBe(false);
 
@@ -92,7 +92,7 @@ describe("binary files", () => {
 
   it("base64 round-trips every byte, in pieces big enough to need chunking", () => {
     const bytes = big(100_000);
-    expect(same(fromBase64(toBase64(bytes)) as Uint8Array, bytes)).toBe(true);
+    expect(same(fromBase64(toBase64(bytes)), bytes)).toBe(true);
     expect(toBase64(new Uint8Array([0, 255]))).toBe("AP8=");
   });
 });
@@ -138,7 +138,7 @@ describe("binary files on a floppy and in its zip", () => {
     const floppy = new Floppy({ backend: new MemoryBackend() });
     // A photo of 1.2 MB: 1.6 MB as base64, but it fits a 1.44 MB disk, as it did
     await floppy.insert([{ path: "photo.jpg", content: big(1_200_000) }, { path: "note.txt", content: "hi" }]);
-    expect(same(floppy.volume!.fs.readBytes("/photo.jpg") as Uint8Array, big(1_200_000))).toBe(true);
+    expect(same(floppy.volume!.fs.readBytes("/photo.jpg"), big(1_200_000))).toBe(true);
     const space = await floppy.volume!.space();
     expect(space!.used).toBe(1_200_000 + 2 + 2 * 32);
     const out = await floppy.eject();

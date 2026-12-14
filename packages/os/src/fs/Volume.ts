@@ -1,6 +1,6 @@
-import type { VolumeBackend } from "./backends";
+import type { BlobStore, VolumeBackend } from "./backends";
 import { isDiskFull, type DiskSpace } from "./space";
-import { VirtualFS } from "./VirtualFS";
+import { blobsIn, VirtualFS } from "./VirtualFS";
 
 export type VolumeKind = "hard-disk" | "cd-rom" | "floppy";
 
@@ -26,6 +26,8 @@ export interface VolumeOptions {
  * A drive: a VirtualFS on a storage backend. The files live in memory, so
  * apps read and write them synchronously as before; the volume loads them
  * once when mounted and saves the whole tree shortly after every change.
+ * On a backend that keeps bytes apart (`blobs`), each binary file's bytes are
+ * written once, not with every save of the tree.
  */
 export class Volume {
   readonly letter: string;
@@ -50,6 +52,8 @@ export class Volume {
   private frozen = false;
   /** The last save failed because the browser's storage is full. */
   private full = false;
+  /** The ids of the bytes in the backend's blob store. */
+  private stored = new Set<string>();
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
@@ -131,7 +135,24 @@ export class Volume {
       this.isMounted = true;
       return;
     }
-    const readSaved = saved ? this.read(saved) : false;
+    // The bytes the tree refers to, kept apart: read before the tree, which can't load without them
+    let bytes: Map<string, Uint8Array> | undefined;
+    const blobs = this.backend.blobs;
+    if (blobs) {
+      try {
+        this.stored = new Set(await blobs.list());
+        const ids = saved ? blobsIn(saved) : [];
+        const found = await Promise.all(ids.map((id) => blobs.get(id)));
+        bytes = new Map(ids.flatMap((id, i) => (found[i] ? [[id, found[i]] as const] : [])));
+      } catch (error) {
+        // As above: the files may be there, so start empty and never save over them
+        this.unreadable = error;
+        this.frozen = true;
+        this.isMounted = true;
+        return;
+      }
+    }
+    const readSaved = saved ? this.read(saved, bytes) : false;
     if (!readSaved) {
       // Nothing saved yet, or it can't be read: the old copy, if there is one, is better than nothing
       const old = this.legacy?.();
@@ -142,9 +163,9 @@ export class Volume {
   }
 
   /** Reads a saved tree into fs; if it can't be read, notes why and leaves fs empty. */
-  private read(data: string): boolean {
+  private read(data: string, bytes?: ReadonlyMap<string, Uint8Array>): boolean {
     try {
-      this.fs.deserialize(data);
+      this.fs.deserialize(data, bytes);
       if (this.fs.stat("/").kind !== "dir") throw new Error(`Drive ${this.letter}: the saved files aren't a folder`);
       return true;
     } catch (error) {
@@ -181,11 +202,32 @@ export class Volume {
     while (this.saving) await this.saving;
     if (!this.dirty) return;
     this.dirty = false;
-    this.saving = this.backend.save(this.fs.serialize())
+    const blobs = this.backend.blobs;
+    this.saving = (blobs ? this.saveApart(blobs) : this.backend.save(this.fs.serialize()))
       .then(() => { this.full = false; this.savedListeners.forEach((listener) => listener()); })
       .catch((error) => { this.dirty = true; this.full = isDiskFull(error); this.report(error); })
       .finally(() => { this.saving = null; });
     await this.saving;
+  }
+
+  /**
+   * Saves in an order that can't lose a file: first the bytes the tree needs that aren't stored
+   * yet, then the tree, and only then deletes bytes no file uses any more. Stopped at any point,
+   * the saved tree still has every byte it refers to; what's left over goes at the next save.
+   */
+  private async saveApart(blobs: BlobStore): Promise<void> {
+    const { tree, blobs: bytes } = this.fs.snapshot();
+    for (const [id, data] of bytes) {
+      if (this.stored.has(id)) continue;
+      await blobs.put(id, data);
+      this.stored.add(id);
+    }
+    await this.backend.save(tree);
+    for (const id of [...this.stored]) {
+      if (bytes.has(id)) continue;
+      // Left over if it can't be deleted now: tried again after the next save
+      try { await blobs.delete(id); this.stored.delete(id); } catch { /* next time */ }
+    }
   }
 
   private report(error: unknown): void {

@@ -48,7 +48,7 @@ type FSFile = { kind: "file"; name; content: string | Uint8Array; created; modif
 - `readBytes(path): Uint8Array`: any file's bytes (text encoded as utf-8)
 - `fileSize(node)` (bytes, a text file's as utf-8) and `isBinary(node)`, for what `stat` and `ls` return
 - `serialize()` / `deserialize()` keep working on their own: binary files go inline as base64 (`{ kind: "file", encoding: "base64", content: "..." }`). a tree saved before this has no `encoding` and loads as text
-- `snapshot()`: the tree with each binary file replaced by a reference (`{ kind: "file", blob: "<id>", size }`) plus the bytes to store, for volumes that keep bytes apart (below). every binary file gets an id when written (`crypto.randomUUID()`); a rewrite gets a new id
+- `snapshot()`: the tree with each binary file replaced by a reference (`{ kind: "file", blob: "<id>", size }`) plus the bytes to store, for volumes that keep bytes apart (below). bytes are never changed in place (copied in and out), so the byte array itself is the version: its id (`crypto.randomUUID()`) is given the first time it's saved and kept while the file keeps those bytes (renamed, moved); a rewrite gets a new one
 
 typescript flags every place that assumes `content` is a string (about ten across the os and dd-desktop): each one decides what binary means there.
 
@@ -72,7 +72,7 @@ interface VolumeBackend {
 | backend | bytes kept in |
 |---|---|
 | `opfs` | a folder next to the tree's file (`dd-C.blobs/`), one file per id |
-| `indexeddb` | a second object store (database version 2, upgraded in place) |
+| `indexeddb` | a database of its own (`dreamdesk-blobs`), keys `<volume>/<id>`: the volumes' database keeps version 1, so a tab still running old code is never refused it |
 | `memory` | a map |
 | `localStorage` | no blob store: inline base64, so its 5 MB fills quickly and says "disk full" |
 | `bundle` (the cd) | none: the cd ships text, and its songs stay addresses (see "later") |
@@ -84,7 +84,7 @@ interface VolumeBackend {
 
 a crash after 1 leaves unused bytes (deleted next time); a crash after 2 leaves unused bytes too. the tree never points at bytes that aren't there.
 
-**mounting:** load the tree, then the bytes of every binary file in it, into memory. a file whose bytes are missing (storage cleared halfway) loads as an empty binary file and is listed in `loadError`, not silently dropped.
+**mounting:** load the tree, then the bytes of every binary file in it, into memory. a file whose bytes are missing (storage cleared halfway) loads as an empty binary file and is listed in `fs.damaged`, not silently dropped; a blob store that can't be read at all freezes the volume, as an unreadable backend does.
 
 **the move:** nothing to move. trees saved before this are all text, and stay one json document.
 

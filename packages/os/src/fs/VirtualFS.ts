@@ -34,7 +34,12 @@ export interface SerializedFile {
   name: string;
   /** A binary file's bytes as base64; a text file (and every file saved before binary ones) has none. */
   encoding?: "base64";
+  /** The text, the bytes as base64, or "" when the bytes are saved apart (`blob`). */
   content: string;
+  /** A binary file whose bytes are saved apart from the tree (snapshot()): their id. */
+  blob?: string;
+  /** Its size in bytes, when the bytes are saved apart. */
+  size?: number;
   created: number;
   modified: number;
 }
@@ -78,6 +83,25 @@ export function serializeFile(file: Omit<FSFile, "kind"> & { kind?: "file" }): S
   return typeof content === "string"
     ? { kind: "file", name, content, created, modified }
     : { kind: "file", name, encoding: "base64", content: toBase64(content), created, modified };
+}
+
+/** The ids of the bytes a saved tree refers to (saved apart by snapshot()); none if it can't be read. */
+export function blobsIn(data: string): string[] {
+  const ids: string[] = [];
+  const walk = (node: SerializedNode) => {
+    if (node.kind === "file") { if (node.blob) ids.push(node.blob); }
+    else Object.values(node.children).forEach(walk);
+  };
+  try { walk(JSON.parse(data) as SerializedNode); } catch { /* not a tree: deserialize says why */ }
+  return ids;
+}
+
+const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+/** A file system's tree with each binary file's bytes apart, by id, for storage that keeps them on their own. */
+export interface Snapshot {
+  tree: string;
+  blobs: Map<string, Uint8Array>;
 }
 
 // ── VirtualFS ─────────────────────────────────────────────────────────────────
@@ -283,20 +307,48 @@ export class VirtualFS {
 
   // ── Persistence ─────────────────────────────────────────────────────────────
 
+  /** The whole tree as one string, binary files inline as base64. */
   serialize(): string {
-    const serializeNode = (node: FSNode): SerializedNode => {
-      if (node.kind === "file") return serializeFile(node);
-      return {
-        kind: "dir",
-        name: node.name,
-        created: node.created,
-        modified: node.modified,
-        children: Object.fromEntries(
-          Array.from(node.children.entries()).map(([k, v]) => [k, serializeNode(v)])
-        ),
-      };
+    return JSON.stringify(this.serializeNode(this.root, serializeFile));
+  }
+
+  /**
+   * The tree with each binary file's bytes apart, by id, so storage can keep them on their own
+   * and write each only once. A file's id stays while its bytes do (renamed, moved), and a file
+   * written again gets a new one: bytes are never changed in place, so the same bytes are the same id.
+   */
+  snapshot(): Snapshot {
+    const blobs = new Map<string, Uint8Array>();
+    const tree = JSON.stringify(this.serializeNode(this.root, (file) => {
+      if (typeof file.content === "string") return serializeFile(file);
+      const blob = this.idOf(file.content);
+      blobs.set(blob, file.content);
+      const { name, created, modified } = file;
+      return { kind: "file", name, content: "", blob, size: file.content.length, created, modified };
+    }));
+    return { tree, blobs };
+  }
+
+  /** Each binary file's bytes' id, for as long as they're kept. */
+  private ids = new WeakMap<Uint8Array, string>();
+
+  private idOf(bytes: Uint8Array): string {
+    let id = this.ids.get(bytes);
+    if (!id) this.ids.set(bytes, id = newId());
+    return id;
+  }
+
+  private serializeNode(node: FSNode, file: (node: FSFile) => SerializedFile): SerializedNode {
+    if (node.kind === "file") return file(node);
+    return {
+      kind: "dir",
+      name: node.name,
+      created: node.created,
+      modified: node.modified,
+      children: Object.fromEntries(
+        Array.from(node.children.entries()).map(([k, v]) => [k, this.serializeNode(v, file)])
+      ),
     };
-    return JSON.stringify(serializeNode(this.root));
   }
 
   notify(): void {
@@ -309,11 +361,21 @@ export class VirtualFS {
    */
   damaged: string[] = [];
 
-  deserialize(data: string): void {
+  /**
+   * Loads a saved tree. `blobs` holds the bytes of the binary files it refers to (saved apart by
+   * snapshot()); one whose bytes are missing loads empty and is listed in `damaged`.
+   */
+  deserialize(data: string, blobs?: ReadonlyMap<string, Uint8Array>): void {
     const damaged: string[] = [];
     const deserializeNode = (s: SerializedNode, path: string): FSNode => {
       if (s.kind === "file") {
         const { name, content, created, modified } = s;
+        if (s.blob) {
+          const bytes = blobs?.get(s.blob);
+          if (!bytes) damaged.push(path);
+          else this.ids.set(bytes, s.blob);
+          return { kind: "file", name, content: bytes ?? new Uint8Array(0), created, modified };
+        }
         if (s.encoding !== "base64") return { kind: "file", name, content, created, modified };
         try {
           return { kind: "file", name, content: fromBase64(content), created, modified };

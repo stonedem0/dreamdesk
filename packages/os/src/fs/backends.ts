@@ -17,11 +17,37 @@ export interface VolumeBackend {
   save(data: string): Promise<void>;
   /** How much room there is; null if the browser won't say. Missing on memory, which keeps nothing. */
   space?(): Promise<DiskSpace | null>;
+  /**
+   * Where binary files' bytes are kept apart from the tree, each written once, by id. Missing:
+   * they go inline in the tree as base64 (localStorage, a floppy, a CD).
+   */
+  readonly blobs?: BlobStore;
+}
+
+/** Binary files' bytes, by id, kept apart from a volume's tree. */
+export interface BlobStore {
+  /** The bytes, or null if there are none by that id. */
+  get(id: string): Promise<Uint8Array | null>;
+  put(id: string, bytes: Uint8Array): Promise<void>;
+  /** Deleting what isn't there is fine. */
+  delete(id: string): Promise<void>;
+  /** Every id kept. */
+  list(): Promise<string[]>;
+}
+
+/** Bytes kept in memory, for as long as the page is open. */
+export class MemoryBlobStore implements BlobStore {
+  private readonly bytes = new Map<string, Uint8Array>();
+  async get(id: string) { return this.bytes.get(id) ?? null; }
+  async put(id: string, bytes: Uint8Array) { this.bytes.set(id, bytes); }
+  async delete(id: string) { this.bytes.delete(id); }
+  async list() { return [...this.bytes.keys()]; }
 }
 
 /** Keeps nothing past the page: for tests, and when the browser can't store anything. */
 export class MemoryBackend implements VolumeBackend {
   readonly name = "memory";
+  readonly blobs = new MemoryBlobStore();
   private data: string | null;
 
   constructor(initial: string | null = null) {
@@ -104,6 +130,73 @@ export class LocalStorageBackend implements VolumeBackend {
 
 const DB_NAME = "dreamdesk-volumes";
 const STORE = "volumes";
+// Bytes in a database of their own, so the volumes' database never needs a new version
+// (a tab still running the old code would then be refused it)
+const BLOB_DB_NAME = "dreamdesk-blobs";
+const BLOB_STORE = "blobs";
+
+/** Opens one of dreamdesk's databases at version 1, with its one store. */
+function openDb(factory: IDBFactory, name: string, store: string, forget: () => void): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = factory.open(name, 1);
+    request.onupgradeneeded = () => { request.result.createObjectStore(store); };
+    request.onsuccess = () => {
+      const db = request.result;
+      // A newer version opened in another tab: let it upgrade rather than block it
+      db.onversionchange = () => { db.close(); forget(); };
+      resolve(db);
+    };
+    request.onerror = () => { forget(); reject(request.error); };
+    request.onblocked = () => { forget(); reject(new DOMException("IndexedDB is blocked by another tab", "AbortError")); };
+  });
+}
+
+/** Resolves when a transaction has committed. */
+const committed = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
+  tx.oncomplete = () => resolve();
+  tx.onerror = () => reject(tx.error);
+  tx.onabort = () => reject(tx.error ?? new DOMException("Save aborted", "AbortError"));
+});
+
+/** A volume's bytes in IndexedDB, keyed "<volume>/<id>". */
+class IndexedDbBlobStore implements BlobStore {
+  private readonly prefix: string;
+  private readonly factory: IDBFactory;
+  private db: Promise<IDBDatabase> | null = null;
+
+  constructor(volume: string, factory: IDBFactory) {
+    this.prefix = `${volume}/`;
+    this.factory = factory;
+  }
+
+  private store(mode: IDBTransactionMode) {
+    this.db ??= openDb(this.factory, BLOB_DB_NAME, BLOB_STORE, () => { this.db = null; });
+    return this.db.then((db) => db.transaction(BLOB_STORE, mode));
+  }
+
+  async get(id: string): Promise<Uint8Array | null> {
+    const value = await done((await this.store("readonly")).objectStore(BLOB_STORE).get(this.prefix + id));
+    return value instanceof Uint8Array ? value : null;
+  }
+
+  async put(id: string, bytes: Uint8Array): Promise<void> {
+    const tx = await this.store("readwrite");
+    tx.objectStore(BLOB_STORE).put(bytes, this.prefix + id);
+    await committed(tx);
+  }
+
+  async delete(id: string): Promise<void> {
+    const tx = await this.store("readwrite");
+    tx.objectStore(BLOB_STORE).delete(this.prefix + id);
+    await committed(tx);
+  }
+
+  async list(): Promise<string[]> {
+    // Every volume's keys, then this one's: a few per photo or song, and no IDBKeyRange global needed
+    const keys = await done((await this.store("readonly")).objectStore(BLOB_STORE).getAllKeys());
+    return keys.map(String).filter((key) => key.startsWith(this.prefix)).map((key) => key.slice(this.prefix.length));
+  }
+}
 
 /** IndexedDB's callbacks as a promise. */
 const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
@@ -114,6 +207,7 @@ const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => 
 /** One record in IndexedDB: for browsers without the private file system. */
 export class IndexedDbBackend implements VolumeBackend {
   readonly name = "indexeddb";
+  readonly blobs: BlobStore;
   private readonly key: string;
   private readonly factory: IDBFactory;
   private readonly storage: SpaceSource;
@@ -123,6 +217,7 @@ export class IndexedDbBackend implements VolumeBackend {
     this.key = name;
     this.factory = factory;
     this.storage = storage;
+    this.blobs = new IndexedDbBlobStore(name, factory);
   }
 
   /** The whole site's space: IndexedDB shares the browser's quota with everything else. */
@@ -131,18 +226,7 @@ export class IndexedDbBackend implements VolumeBackend {
   }
 
   private open(): Promise<IDBDatabase> {
-    this.db ??= new Promise((resolve, reject) => {
-      const request = this.factory.open(DB_NAME, 1);
-      request.onupgradeneeded = () => { request.result.createObjectStore(STORE); };
-      request.onsuccess = () => {
-        const db = request.result;
-        // A newer version opened in another tab: let it upgrade rather than block it
-        db.onversionchange = () => { db.close(); this.db = null; };
-        resolve(db);
-      };
-      request.onerror = () => { this.db = null; reject(request.error); };
-      request.onblocked = () => { this.db = null; reject(new DOMException("IndexedDB is blocked by another tab", "AbortError")); };
-    });
+    this.db ??= openDb(this.factory, DB_NAME, STORE, () => { this.db = null; });
     return this.db;
   }
 
@@ -156,17 +240,70 @@ export class IndexedDbBackend implements VolumeBackend {
     const db = await this.open();
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(data, this.key);
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error ?? new DOMException("Save aborted", "AbortError"));
-    });
+    await committed(tx);
   }
 }
 
-/** One file in the browser's private file system (OPFS): the real disk. */
+/** Writes a file in the private file system whole, or not at all. */
+async function writeWhole(dir: FileSystemDirectoryHandle, name: string, data: string | Uint8Array): Promise<void> {
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(data as FileSystemWriteChunkType);
+    await writable.close();
+  } catch (e) {
+    // Nothing is written until close, so the old file stays as it was
+    await writable.abort?.().catch(() => {});
+    throw e;
+  }
+}
+
+const notFound = (e: unknown) => e instanceof DOMException && e.name === "NotFoundError";
+
+/** A volume's bytes in the private file system: a folder beside its tree's file, one file per id. */
+class OpfsBlobStore implements BlobStore {
+  private readonly parent: FileSystemDirectoryHandle;
+  private readonly name: string;
+
+  constructor(parent: FileSystemDirectoryHandle, name: string) {
+    this.parent = parent;
+    this.name = name;
+  }
+
+  private folder(): Promise<FileSystemDirectoryHandle> {
+    return this.parent.getDirectoryHandle(this.name, { create: true });
+  }
+
+  async get(id: string): Promise<Uint8Array | null> {
+    try {
+      const file = await (await (await this.folder()).getFileHandle(id)).getFile();
+      return new Uint8Array(await file.arrayBuffer());
+    } catch (e) {
+      if (notFound(e)) return null;
+      throw e;
+    }
+  }
+
+  async put(id: string, bytes: Uint8Array): Promise<void> {
+    await writeWhole(await this.folder(), id, bytes);
+  }
+
+  async delete(id: string): Promise<void> {
+    await (await this.folder()).removeEntry(id).catch((e) => { if (!notFound(e)) throw e; });
+  }
+
+  async list(): Promise<string[]> {
+    const ids: string[] = [];
+    // The folder's names (DOM's types don't list its async iteration in every lib setting)
+    for await (const id of (await this.folder() as unknown as { keys(): AsyncIterable<string> }).keys()) ids.push(id);
+    return ids;
+  }
+}
+
+/** One file in the browser's private file system (OPFS): the real disk. Binary files' bytes are in a folder beside it. */
 export class OpfsBackend implements VolumeBackend {
   readonly name = "opfs";
+  readonly blobs: BlobStore;
   private readonly dir: FileSystemDirectoryHandle;
   private readonly fileName: string;
   private readonly storage: SpaceSource;
@@ -175,6 +312,7 @@ export class OpfsBackend implements VolumeBackend {
     this.dir = dir;
     this.fileName = fileName;
     this.storage = storage;
+    this.blobs = new OpfsBlobStore(dir, `${fileName.replace(/\.json$/, "")}.blobs`);
   }
 
   /** The whole site's space: the private file system shares the browser's quota with everything else. */
@@ -187,22 +325,13 @@ export class OpfsBackend implements VolumeBackend {
       const file = await (await this.dir.getFileHandle(this.fileName)).getFile();
       return await file.text();
     } catch (e) {
-      if (e instanceof DOMException && e.name === "NotFoundError") return null;
+      if (notFound(e)) return null;
       throw e;
     }
   }
 
   async save(data: string): Promise<void> {
-    const handle = await this.dir.getFileHandle(this.fileName, { create: true });
-    const writable = await handle.createWritable();
-    try {
-      await writable.write(data);
-      await writable.close();
-    } catch (e) {
-      // Nothing is written until close, so the old file stays as it was
-      await writable.abort?.().catch(() => {});
-      throw e;
-    }
+    await writeWhole(this.dir, this.fileName, data);
   }
 }
 
