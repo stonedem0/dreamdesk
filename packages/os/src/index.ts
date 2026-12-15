@@ -11,7 +11,7 @@ export { pickBackend, BundleBackend, MemoryBackend, LocalStorageBackend, Indexed
 export { isDiskFull, persistStorage } from "./fs/space";
 export { Floppy, FLOPPY_CAPACITY, FLOPPY_ENTRY } from "./fs/Floppy";
 export { importFiles, uniqueName, droppedFiles, hasFiles, withoutTooBig, roomFor, readDropped, readText, isText, MAX_IMPORT, TEXT_EXTENSIONS } from "./fs/importFiles";
-export type { Dropped } from "./fs/importFiles";
+export type { Dropped, DroppedFiles } from "./fs/importFiles";
 export type { FloppyOptions } from "./fs/Floppy";
 export { zipFiles, crc32 } from "./fs/zip";
 export type { ZipEntry } from "./fs/zip";
