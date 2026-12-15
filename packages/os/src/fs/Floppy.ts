@@ -10,7 +10,8 @@ export const FLOPPY_CAPACITY = 1_457_664;
 type SavedDir = { kind: "dir"; name: string; children: Record<string, SerializedFile | SavedDir>; created: number; modified: number };
 
 /** What each file and folder's directory entry takes on the disk, as on a FAT floppy. */
-const ENTRY = 32;
+export const FLOPPY_ENTRY = 32;
+const ENTRY = FLOPPY_ENTRY;
 
 /** The bytes a saved tree takes on the disk: its files' own bytes (not their base64), and an entry for each file and folder. */
 function used(data: string): number {
