@@ -5,7 +5,7 @@ export { LocalStorageAdapter } from "./fs/FSAdapter";
 export type { FSAdapter } from "./fs/FSAdapter";
 export { useFSVersion } from "./fs/useFSVersion";
 export { RecycleBin } from "./fs/RecycleBin";
-export { Volume } from "./fs/Volume";
+export { Volume, checkLabel, MAX_LABEL } from "./fs/Volume";
 export type { VolumeKind, VolumeOptions } from "./fs/Volume";
 export { pickBackend, BundleBackend, MemoryBackend, LocalStorageBackend, IndexedDbBackend, OpfsBackend, MemoryBlobStore, LOCAL_STORAGE_CAPACITY } from "./fs/backends";
 export { isDiskFull, persistStorage } from "./fs/space";

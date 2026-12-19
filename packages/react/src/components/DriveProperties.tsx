@@ -6,6 +6,13 @@ export interface DrivePropertiesProps {
   letter: string;
   /** The volume label: "DREAMDESK". */
   label: string;
+  /**
+   * Makes the label a box to type a new one in, as Windows 98's Label field: called as it's typed.
+   * Leave it out for a drive whose name can't change (a CD).
+   */
+  onLabelChange?: (label: string) => void;
+  /** The longest label the box takes: 11, as on FAT. */
+  maxLabel?: number;
   /** What kind of drive: "Local Disk", "CD-ROM Disc". */
   type: string;
   /** Bytes. */
@@ -86,7 +93,7 @@ function DrivePie({ letter, used, capacity }: { letter: string; used: number; ca
 }
 
 /** The General tab of a drive's Properties, as in Windows 98: label, type, used and free space, capacity and the pie. */
-export function DriveProperties({ letter, label, type, used, free, capacity, icon, className }: DrivePropertiesProps) {
+export function DriveProperties({ letter, label, onLabelChange, maxLabel = 11, type, used, free, capacity, icon, className }: DrivePropertiesProps) {
   const row = (name: string, bytes: number, swatch?: "used" | "free") => (
     <tr>
       <td className="dd-drive-props__name">
@@ -101,7 +108,18 @@ export function DriveProperties({ letter, label, type, used, free, capacity, ico
     <div className={["dd-drive-props", className].filter(Boolean).join(" ")}>
       <div className="dd-drive-props__head">
         {icon && <Icon src={icon} size={32} />}
-        <span className="dd-drive-props__label">{label}</span>
+        {onLabelChange ? (
+          <input
+            className="dd-drive-props__label dd-drive-props__label--edit"
+            aria-label="Label"
+            value={label}
+            maxLength={maxLabel}
+            spellCheck={false}
+            onChange={(e) => onLabelChange(e.target.value)}
+          />
+        ) : (
+          <span className="dd-drive-props__label">{label}</span>
+        )}
       </div>
       <hr className="dd-drive-props__rule" />
       <div className="dd-drive-props__type"><span className="dd-drive-props__name">Type:</span><span>{type}</span></div>
