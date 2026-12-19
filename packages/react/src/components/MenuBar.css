@@ -120,10 +120,13 @@
   opacity: 0.6;
 }
 
+/* A line in --dd-cm-separator's colour, else the menu's text colour (a background on a
+   0-height box drew nothing, and themes' window borders are whole borders, not colours) */
 .dd-menu-separator {
-  height: 1px;
-  margin: 0.15rem 0;
-  background: var(--dd-cm-separator, var(--color-window-border, var(--border, #ccc)));
+  height: 0;
+  margin: 0.15rem 0.2rem;
+  border: none;
+  border-top: 1px solid var(--dd-cm-separator, currentColor);
 }
 
 /* Less motion for people who ask for it (kept, not removed: closing waits for it to end) */
