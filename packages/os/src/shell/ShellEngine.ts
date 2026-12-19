@@ -442,7 +442,8 @@ const label: Command = (args, drives) => {
   if (typeof on === "string") return out(on);
   const name = (typed ? args.slice(1) : args).join(" ");
   if (!name) return out(volumeLine(on.letter, on.drive));
-  // A CD's files can't change, its name neither: its fs refuses it
+  // A CD's name can't change, nor one on a drive the host keeps from changing
+  if (locked({ letter: on.letter, drive: on.drive, path: "/" })) return out(ACCESS_DENIED);
   try {
     on.drive.fs.label = checkLabel(name);
   } catch (error) {

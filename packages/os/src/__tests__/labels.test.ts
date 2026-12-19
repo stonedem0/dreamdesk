@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BundleBackend, MemoryBackend } from "../fs/backends";
+import { BundleBackend, MemoryBackend, type VolumeBackend } from "../fs/backends";
 import { Floppy } from "../fs/Floppy";
 import { VirtualFS } from "../fs/VirtualFS";
 import { checkLabel, Volume } from "../fs/Volume";
 import { executeCommand, type ShellContext } from "../shell/ShellEngine";
 
-const disk = (backend = new MemoryBackend(), label = "") =>
+const disk = (backend: VolumeBackend = new MemoryBackend(), label = "") =>
   new Volume({ letter: "D", label, kind: "hard-disk", backend, saveDelay: 60_000 });
 
 describe("a disk's name", () => {
@@ -57,6 +57,27 @@ describe("a disk's name", () => {
     expect(checkLabel("eleven char")).toBe("eleven char");
   });
 
+  it("keeps the name it was made with on a disk moved over from its old copy", async () => {
+    const backend = new MemoryBackend();
+    const old = new VirtualFS();
+    old.writeFile("/a.txt", "a");
+    const d = new Volume({ letter: "C", label: "DREAMDESK", kind: "hard-disk", backend, legacy: () => old.serialize() });
+    await d.mount();
+    expect(d.label).toBe("DREAMDESK");
+    const again = disk(backend);
+    await again.mount();
+    expect(again.label).toBe("DREAMDESK");
+    expect(again.fs.readFile("/a.txt")).toBe("a");
+  });
+
+  it("can't be renamed on a disk that couldn't be read, which shows the name it was made with", async () => {
+    const d = disk({ name: "indexeddb", load: async () => { throw new Error("unreadable"); }, save: async () => {} }, "DATA");
+    await d.mount();
+    expect(d.label).toBe("DATA");
+    expect(() => d.rename("games")).toThrow("couldn't be read");
+    expect(d.label).toBe("DATA");
+  });
+
   it("can't change on a CD", async () => {
     const cd = new Volume({ letter: "E", label: "DREAMDESK_CD", kind: "cd-rom", readOnly: true, backend: new BundleBackend(() => new VirtualFS().serialize()) });
     await cd.mount();
@@ -100,5 +121,9 @@ describe("LABEL", () => {
     expect(executeCommand("label e:", ctxFor(d, cd)).lines).toEqual([" Volume in drive E is DREAMDESK_CD"]);
     expect(executeCommand("label e: mine", ctxFor(d, cd)).lines).toEqual(["Access denied"]);
     expect(executeCommand("label f: x", ctxFor(d, cd)).lines).toEqual(["Invalid drive specification"]);
+    // A drive the host keeps from changing
+    const locked = { ...ctxFor(d, cd), readOnly: () => true };
+    expect(executeCommand("label kept", locked).lines).toEqual(["Access denied"]);
+    expect(d.label).toBe("old games");
   });
 });

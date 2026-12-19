@@ -90,7 +90,8 @@ export class Volume {
 
   /** The disk's name: the one it was given with rename(), saved with its files; a CD's never changes. */
   get label(): string {
-    return this.readOnly ? this.givenLabel : this.fs.label;
+    // A disk that couldn't be read shows the name it was made with: its own is in what couldn't be read
+    return this.readOnly || this.frozen ? this.givenLabel : this.fs.label;
   }
 
   /**
@@ -99,6 +100,8 @@ export class Volume {
    */
   rename(label: string): void {
     if (this.readOnly) throw new Error(`Access denied: ${this.letter}:`);
+    // Nothing is saved on a disk that couldn't be read, so a name given now would be gone on reload
+    if (this.frozen) throw new Error(`Drive ${this.letter}: couldn't be read, so it can't be renamed`);
     this.fs.label = checkLabel(label);
   }
 
@@ -193,9 +196,11 @@ export class Volume {
     if (!readSaved) {
       // Nothing saved yet, or it can't be read: the old copy, if there is one, is better than nothing
       const old = this.legacy?.();
-      if (old && this.read(old) && !this.readOnly) await this.moveOver(old);
-      // A new disk: the name it was made with (before watching, so this alone isn't a change to save)
+      const fromOld = !!old && this.read(old);
+      // A new disk: the name it was made with (before watching, so this alone isn't a change to save;
+      // before moving the old copy over, so the name is in what's saved)
       if (!this.readOnly && !this.fs.label) this.fs.label = this.givenLabel;
+      if (fromOld && !this.readOnly) await this.moveOver(this.fs.serialize());
     }
     this.fs.watch("/", () => this.changed());
     this.isMounted = true;
