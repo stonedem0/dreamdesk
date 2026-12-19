@@ -22,6 +22,8 @@ export interface TreeViewProps {
   defaultExpanded?: string[];
   onSelect?: (id: string) => void;
   onOpen?: (id: string) => void;
+  /** A node right-clicked: show its menu (the browser's own doesn't show). Without it, the browser's does. */
+  onNodeContextMenu?: (id: string, e: React.MouseEvent) => void;
   className?: string;
   style?: CSSProperties;
 }
@@ -46,9 +48,10 @@ interface NodeRowProps {
   onToggle: (id: string) => void;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
+  onContextMenu?: (id: string, e: React.MouseEvent) => void;
 }
 
-function NodeRow({ node, depth, isLast, expanded, selected, onToggle, onSelect, onOpen }: NodeRowProps) {
+function NodeRow({ node, depth, isLast, expanded, selected, onToggle, onSelect, onOpen, onContextMenu }: NodeRowProps) {
   const hasChildren = !!node.children?.length;
   const isExpanded = expanded.has(node.id);
   const isSelected = selected === node.id;
@@ -63,6 +66,7 @@ function NodeRow({ node, depth, isLast, expanded, selected, onToggle, onSelect, 
       tabIndex={isSelected ? 0 : -1}
       onClick={() => onSelect(node.id)}
       onDoubleClick={() => onOpen(node.id)}
+      onContextMenu={onContextMenu ? (e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(node.id, e); } : undefined}
     >
       {/* Indent guides — one per ancestor depth */}
       {Array.from({ length: depth }, (_, i) => (
@@ -95,7 +99,7 @@ function NodeRow({ node, depth, isLast, expanded, selected, onToggle, onSelect, 
   );
 }
 
-export function TreeView({ nodes, selected, defaultExpanded = [], onSelect, onOpen, className, style }: TreeViewProps) {
+export function TreeView({ nodes, selected, defaultExpanded = [], onSelect, onOpen, onNodeContextMenu, className, style }: TreeViewProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded));
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -149,6 +153,7 @@ export function TreeView({ nodes, selected, defaultExpanded = [], onSelect, onOp
             onToggle={toggle}
             onSelect={handleSelect}
             onOpen={handleOpen}
+            onContextMenu={onNodeContextMenu}
           />
           {node.children?.length && expanded.has(node.id) ? (
             <div role="group">{renderNodes(node.children, depth + 1)}</div>
