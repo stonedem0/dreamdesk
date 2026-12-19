@@ -75,10 +75,12 @@
   opacity: 0.6;
 }
 
+/* A line: the theme's window border (a whole border, "1px solid …", which a background can't take) */
 .dd-cm-separator {
-  height: 1px;
-  margin: 0.15rem 0;
-  background: var(--dd-cm-separator, var(--color-window-border, var(--border, #ccc)));
+  height: 0;
+  margin: 0.15rem 0.2rem;
+  border: none;
+  border-top: var(--dd-cm-separator, var(--color-window-border, var(--border, 1px solid #ccc)));
 }
 
 /* Less motion for people who ask for it (kept, not removed: closing waits for it to end) */
