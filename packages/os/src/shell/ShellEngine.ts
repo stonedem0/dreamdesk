@@ -1,4 +1,5 @@
 import { fileSize, type VirtualFS, type FSNode } from "../fs/VirtualFS";
+import { checkLabel } from "../fs/Volume";
 
 /**
  * A DOS command prompt over VirtualFS drives: DIR, CD, TYPE, COPY and friends,
@@ -434,6 +435,23 @@ const time: Command = () => {
   return out(`Current time is ${d.getHours() % 12 || 12}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${pad2(Math.floor(d.getMilliseconds() / 10))}${ampm}`);
 };
 
+/** LABEL [d:] [name]: shows a disk's name, or gives it one. */
+const label: Command = (args, drives) => {
+  const typed = /^[a-z]:$/i.test(args[0] ?? "");
+  const on = driveOf(typed ? args[0] : "", drives);
+  if (typeof on === "string") return out(on);
+  const name = (typed ? args.slice(1) : args).join(" ");
+  if (!name) return out(volumeLine(on.letter, on.drive));
+  // A CD's name can't change, nor one on a drive the host keeps from changing
+  if (locked({ letter: on.letter, drive: on.drive, path: "/" })) return out(ACCESS_DENIED);
+  try {
+    on.drive.fs.label = checkLabel(name);
+  } catch (error) {
+    return out(error instanceof Error && !error.message.startsWith("Access denied") ? error.message : ACCESS_DENIED);
+  }
+  return out();
+};
+
 const HELP = [
   "CD       Shows the current directory, or changes to another",
   "CLS      Clears the screen",
@@ -444,6 +462,7 @@ const HELP = [
   "ECHO     Shows a message",
   "EXIT     Closes the prompt",
   "HELP     Lists these commands",
+  "LABEL    Shows a disk's name, or gives it one",
   "MD       Makes a directory",
   "MOVE     Moves files",
   "RD       Removes an empty directory",
@@ -463,6 +482,7 @@ const COMMANDS: Record<string, Command> = {
   del, erase: del,
   type,
   ren, rename: ren,
+  label,
   copy: transfer(false),
   move: transfer(true),
   start,
