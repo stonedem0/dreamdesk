@@ -123,6 +123,21 @@ export class VirtualFS {
     if (this.readOnly) throw new Error(`Access denied: ${path}`);
   }
 
+  /**
+   * The disk's name (its volume label), kept in the root folder's name, where FAT kept it too: it's
+   * saved with the tree, so a disk keeps its name wherever it goes. Empty: no name.
+   */
+  get label(): string {
+    return this.root.name;
+  }
+
+  set label(label: string) {
+    this.writable("/");
+    if (label === this.root.name) return;
+    this.root.name = label;
+    this.emit({ type: "modified", path: "/" });
+  }
+
   private root: FSDir = {
     kind: "dir",
     name: "",

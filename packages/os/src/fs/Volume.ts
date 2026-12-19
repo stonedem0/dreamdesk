@@ -4,10 +4,28 @@ import { blobsIn, VirtualFS } from "./VirtualFS";
 
 export type VolumeKind = "hard-disk" | "cd-rom" | "floppy";
 
+/** The longest volume label: 11 characters, as on FAT. */
+export const MAX_LABEL = 11;
+/** Characters a volume label can't have, as DOS refused them. */
+const BAD_LABEL = /[*?/\\|.,;:+=[\]<>"]/;
+/** Whether a label has a control character (a tab, a newline): none can. */
+const hasControl = (label: string) => [...label].some((c) => c.charCodeAt(0) < 32);
+
+/** A volume label as given, trimmed, or the error DOS's LABEL gave for it. */
+export function checkLabel(label: string): string {
+  const trimmed = label.trim();
+  if (trimmed.length > MAX_LABEL) throw new Error("Too many characters in volume label");
+  if (BAD_LABEL.test(trimmed) || hasControl(trimmed)) throw new Error("Invalid characters in volume label");
+  return trimmed;
+}
+
 export interface VolumeOptions {
   /** The drive letter, without the colon: "C". */
   letter: string;
-  /** The volume label DIR shows: "DREAMDESK". */
+  /**
+   * The volume label DIR shows: "DREAMDESK"; empty for none. A disk that can be written keeps
+   * the name it was given (rename()); this is its name until then. A CD's is always this.
+   */
   label: string;
   kind: VolumeKind;
   backend: VolumeBackend;
@@ -31,12 +49,13 @@ export interface VolumeOptions {
  */
 export class Volume {
   readonly letter: string;
-  readonly label: string;
   readonly kind: VolumeKind;
   readonly readOnly: boolean;
   readonly backend: VolumeBackend;
   readonly fs: VirtualFS;
 
+  /** The label it was made with: a CD's for good, and a new disk's until it's renamed. */
+  private readonly givenLabel: string;
   private readonly legacy?: () => string | null;
   private readonly saveDelay: number;
   private mounting: Promise<void> | null = null;
@@ -60,13 +79,30 @@ export class Volume {
 
   constructor(options: VolumeOptions) {
     this.letter = options.letter;
-    this.label = options.label;
+    this.givenLabel = options.label;
     this.kind = options.kind;
     this.readOnly = options.readOnly ?? false;
     this.fs = new VirtualFS({ readOnly: this.readOnly });
     this.backend = options.backend;
     this.legacy = options.legacy;
     this.saveDelay = options.saveDelay ?? 300;
+  }
+
+  /** The disk's name: the one it was given with rename(), saved with its files; a CD's never changes. */
+  get label(): string {
+    // A disk that couldn't be read shows the name it was made with: its own is in what couldn't be read
+    return this.readOnly || this.frozen ? this.givenLabel : this.fs.label;
+  }
+
+  /**
+   * Gives the disk a name (empty for none), saved with its files. Throws what DOS's LABEL said for
+   * a name too long or with characters it couldn't have, and "Access denied" on a CD.
+   */
+  rename(label: string): void {
+    if (this.readOnly) throw new Error(`Access denied: ${this.letter}:`);
+    // Nothing is saved on a disk that couldn't be read, so a name given now would be gone on reload
+    if (this.frozen) throw new Error(`Drive ${this.letter}: couldn't be read, so it can't be renamed`);
+    this.fs.label = checkLabel(label);
   }
 
   get mounted(): boolean {
@@ -160,7 +196,11 @@ export class Volume {
     if (!readSaved) {
       // Nothing saved yet, or it can't be read: the old copy, if there is one, is better than nothing
       const old = this.legacy?.();
-      if (old && this.read(old) && !this.readOnly) await this.moveOver(old);
+      const fromOld = !!old && this.read(old);
+      // A new disk: the name it was made with (before watching, so this alone isn't a change to save;
+      // before moving the old copy over, so the name is in what's saved)
+      if (!this.readOnly && !this.fs.label) this.fs.label = this.givenLabel;
+      if (fromOld && !this.readOnly) await this.moveOver(this.fs.serialize());
     }
     this.fs.watch("/", () => this.changed());
     this.isMounted = true;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { DriveProperties, formatBytes } from "../components/DriveProperties";
 
 describe("formatBytes", () => {
@@ -48,5 +48,17 @@ describe("DriveProperties", () => {
   it("takes an icon for the drive", () => {
     render(<DriveProperties {...drive} icon="/drive.png" />);
     expect(document.querySelector("img[src='/drive.png']")).toBeTruthy();
+  });
+
+  it("shows the label as text, or as a box to type a new one in", () => {
+    const { rerender } = render(<DriveProperties {...drive} label="DATA" />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const typed: string[] = [];
+    rerender(<DriveProperties {...drive} label="DATA" onLabelChange={(l) => typed.push(l)} />);
+    const box = screen.getByRole("textbox", { name: "Label" }) as HTMLInputElement;
+    expect(box.value).toBe("DATA");
+    expect(box.maxLength).toBe(11);
+    fireEvent.change(box, { target: { value: "games" } });
+    expect(typed).toEqual(["games"]);
   });
 });
