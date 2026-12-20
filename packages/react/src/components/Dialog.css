@@ -62,8 +62,8 @@
 
 .dd-dialog-icon { flex: none; width: 2.5rem; height: 2.5rem; }
 
-/* An image icon (an app's own art): pixel art stays sharp */
-img.dd-dialog-icon { image-rendering: pixelated; object-fit: contain; }
+/* An image icon (an app's own art) keeps its shape */
+img.dd-dialog-icon { object-fit: contain; }
 
 .dd-dialog-icon-fill {
   stroke: var(--dd-dialog-icon-stroke, currentColor);
