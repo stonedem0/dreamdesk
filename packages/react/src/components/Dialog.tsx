@@ -17,6 +17,20 @@ export interface DialogAction {
   label: string;
   variant?: "primary" | "ghost" | "help";
   onClick: () => void;
+  /** The default button: focused when the dialog opens, so Enter presses it, and drawn as the default. */
+  isDefault?: boolean;
+}
+
+/** The picture beside a dialog's message, as Windows' message boxes had: what kind of message it is. */
+export type DialogIcon = "error" | "warning" | "info" | "question";
+
+/** What an alert or confirm says: its message, which becomes a bold headline when there's a `detail` under it. */
+export interface DialogMessageOptions {
+  title?: string;
+  /** The picture beside the message. */
+  icon?: DialogIcon;
+  /** The plain reason or what to do, under the message ("Put a disk in the drive, then try again."). */
+  detail?: string;
 }
 
 export interface DialogProps {
@@ -31,8 +45,8 @@ export interface DialogProps {
 }
 
 export interface DialogAPI {
-  alert: (message: string, opts?: { title?: string; ok?: string }) => Promise<void>;
-  confirm: (message: string, opts?: { title?: string; ok?: string; cancel?: string }) => Promise<boolean>;
+  alert: (message: string, opts?: DialogMessageOptions & { ok?: string }) => Promise<void>;
+  confirm: (message: string, opts?: DialogMessageOptions & { ok?: string; cancel?: string }) => Promise<boolean>;
   prompt: (message: string, opts?: { title?: string; ok?: string; cancel?: string; defaultValue?: string; placeholder?: string }) => Promise<string | null>;
   /** Shows one button per choice and resolves to its value, or null if the dialog is dismissed. */
   choose: <T extends string>(message: string, opts: { title?: string; choices: DialogChoice<T>[] }) => Promise<T | null>;
@@ -104,7 +118,13 @@ export function Dialog({
           {actions && actions.length > 0 && (
             <div className="dd-dialog-actions">
               {actions.map((a, i) => (
-                <Button key={i} variant={a.variant ?? "ghost"} onClick={a.onClick}>
+                <Button
+                  key={i}
+                  variant={a.variant ?? "ghost"}
+                  onClick={a.onClick}
+                  autoFocus={a.isDefault}
+                  className={a.isDefault ? "dd-dialog-default" : undefined}
+                >
                   {a.label}
                 </Button>
               ))}
@@ -127,13 +147,41 @@ export function useDialog(): DialogAPI {
   return ctx;
 }
 
+/** The icons, drawn as Windows 98's were: an error's red X, a warning's triangle, an i, a question mark. */
+function DialogIconImage({ icon, src }: { icon: DialogIcon; src?: string }) {
+  if (src) return <img className={`dd-dialog-icon dd-dialog-icon--${icon}`} src={src} alt="" width={40} height={40} />;
+  return (
+    <svg className={`dd-dialog-icon dd-dialog-icon--${icon}`} width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+      {icon === "warning" ? (
+        <>
+          <path className="dd-dialog-icon-fill" d="M20 4L37 35H3Z" strokeLinejoin="round" />
+          <path className="dd-dialog-icon-mark" d="M20 15v10M20 29v2" strokeWidth="3" />
+        </>
+      ) : (
+        <>
+          <circle className="dd-dialog-icon-fill" cx="20" cy="20" r="17" />
+          {icon === "error" && <path className="dd-dialog-icon-mark" d="M13 13l14 14M27 13L13 27" strokeWidth="3" />}
+          {icon === "info" && <path className="dd-dialog-icon-mark" d="M20 18v11M20 11v2" strokeWidth="3" />}
+          {icon === "question" && <path className="dd-dialog-icon-mark" d="M15 15a5 5 0 1 1 7 4.6c-1.3.6-2 1.4-2 2.9V24M20 28v2" strokeWidth="2.6" fill="none" />}
+        </>
+      )}
+    </svg>
+  );
+}
+
+type MessageParts = { icon?: DialogIcon; detail?: string };
+
 type PendingState =
-  | { type: "alert"; title: string; message: string; resolve: () => void }
-  | { type: "confirm"; title: string; message: string; ok: string; cancel: string; resolve: (v: boolean) => void }
+  | ({ type: "alert"; title: string; message: string; ok: string; resolve: () => void } & MessageParts)
+  | ({ type: "confirm"; title: string; message: string; ok: string; cancel: string; resolve: (v: boolean) => void } & MessageParts)
   | { type: "prompt"; title: string; message: string; ok: string; cancel: string; placeholder: string; defaultValue: string; resolve: (v: string | null) => void }
   | { type: "choose"; title: string; message: string; choices: DialogChoice[]; resolve: (v: string | null) => void };
 
-export function DialogProvider({ children }: { children: ReactNode }) {
+export function DialogProvider({ children, icons }: {
+  children: ReactNode;
+  /** An app's own pictures for the icons (image addresses), drawn in its icons' style; the rest keep the library's. */
+  icons?: Partial<Record<DialogIcon, string>>;
+}) {
   const [pending, setPendingState] = useState<PendingState | null>(null);
   const [promptValue, setPromptValue] = useState("");
   // Keep the last dialog so its content stays visible during the close animation
@@ -152,11 +200,11 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const api: DialogAPI = {
     alert: (message, opts = {}) =>
       new Promise<void>((resolve) =>
-        setPending({ type: "alert", message, title: opts.title ?? "Alert", resolve })
+        setPending({ type: "alert", message, title: opts.title ?? "Alert", ok: opts.ok ?? "OK", icon: opts.icon, detail: opts.detail, resolve })
       ),
     confirm: (message, opts = {}) =>
       new Promise<boolean>((resolve) =>
-        setPending({ type: "confirm", message, title: opts.title ?? "Confirm", ok: opts.ok ?? "OK", cancel: opts.cancel ?? "Cancel", resolve })
+        setPending({ type: "confirm", message, title: opts.title ?? "Confirm", ok: opts.ok ?? "OK", cancel: opts.cancel ?? "Cancel", icon: opts.icon, detail: opts.detail, resolve })
       ),
     prompt: (message, opts = {}) => {
       setPromptValue(opts.defaultValue ?? "");
@@ -170,15 +218,17 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       ),
   };
 
+  // As Windows ordered them: the main button first, the default, then Cancel
   const actions: DialogAction[] = [];
   if (displayPending?.type === "alert") {
-    actions.push({ label: "OK", variant: "primary", onClick: () => dismiss(undefined) });
+    actions.push({ label: displayPending.ok, variant: "primary", isDefault: true, onClick: () => dismiss(undefined) });
   } else if (displayPending?.type === "confirm") {
+    actions.push({ label: displayPending.ok, variant: "primary", isDefault: true, onClick: () => dismiss(true) });
     actions.push({ label: displayPending.cancel, variant: "ghost", onClick: () => dismiss(false) });
-    actions.push({ label: displayPending.ok, variant: "primary", onClick: () => dismiss(true) });
   } else if (displayPending?.type === "prompt") {
-    actions.push({ label: displayPending.cancel, variant: "ghost", onClick: () => dismiss(null) });
+    // The box has the focus here: Enter there is OK
     actions.push({ label: displayPending.ok, variant: "primary", onClick: () => dismiss(promptValue) });
+    actions.push({ label: displayPending.cancel, variant: "ghost", onClick: () => dismiss(null) });
   } else if (displayPending?.type === "choose") {
     for (const c of displayPending.choices) {
       actions.push({ label: c.label, variant: c.primary ? "primary" : "ghost", onClick: () => dismiss(c.value) });
@@ -205,7 +255,23 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       >
         {displayPending && (
           <>
-            <p className="dd-dialog-message">{displayPending.message}</p>
+            {(displayPending.type === "alert" || displayPending.type === "confirm") && (displayPending.icon || displayPending.detail) ? (
+              <div className="dd-dialog-body">
+                {displayPending.icon && <DialogIconImage icon={displayPending.icon} src={icons?.[displayPending.icon]} />}
+                <div className="dd-dialog-text">
+                  {displayPending.detail ? (
+                    <>
+                      <p className="dd-dialog-headline">{displayPending.message}</p>
+                      <p className="dd-dialog-detail">{displayPending.detail}</p>
+                    </>
+                  ) : (
+                    <p className="dd-dialog-message">{displayPending.message}</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="dd-dialog-message">{displayPending.message}</p>
+            )}
             {displayPending.type === "prompt" && (
               <div style={{ padding: "0 0.5rem 0.25rem" }}>
                 <input

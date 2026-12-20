@@ -13,9 +13,10 @@
   z-index: 10000;
 }
 
+/* As wide as a Windows message box, with room around its words */
 .dd-dialog {
   position: relative;
-  inline-size: clamp(200px, 90vw, 22rem);
+  inline-size: clamp(200px, 92vw, 27.5rem);
   block-size: auto;
   pointer-events: auto;
 }
@@ -44,9 +45,71 @@
 
 .dd-dialog-message {
   margin: 0;
-  padding: 0.75rem 0.5rem 0.5rem;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  padding: 1.1rem 0.9rem 0.25rem;
+  font-size: var(--dd-dialog-fs, 0.9rem);
+  line-height: 1.55;
+}
+
+/* An icon beside the message, and a bold headline over its plain detail, as in Windows' message boxes */
+.dd-dialog-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.1rem 0.9rem 0.25rem;
+}
+
+.dd-dialog-body .dd-dialog-message { padding: 0.4rem 0 0; }
+
+.dd-dialog-icon { flex: none; width: 2.5rem; height: 2.5rem; }
+
+/* An image icon (an app's own art): pixel art stays sharp */
+img.dd-dialog-icon { image-rendering: pixelated; object-fit: contain; }
+
+.dd-dialog-icon-fill {
+  stroke: var(--dd-dialog-icon-stroke, currentColor);
+  stroke-width: 1.5;
+}
+
+.dd-dialog-icon--error .dd-dialog-icon-fill { fill: var(--dd-dialog-icon-error, #f2a5ab); }
+.dd-dialog-icon--warning .dd-dialog-icon-fill { fill: var(--dd-dialog-icon-warning, #fde3a6); }
+.dd-dialog-icon--info .dd-dialog-icon-fill { fill: var(--dd-dialog-icon-info, #aee0f8); }
+.dd-dialog-icon--question .dd-dialog-icon-fill { fill: var(--dd-dialog-icon-question, #d9cdf7); }
+
+.dd-dialog-icon-mark {
+  stroke: var(--dd-dialog-icon-stroke, currentColor);
+  stroke-linecap: square;
+}
+
+.dd-dialog-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: var(--dd-dialog-fs, 0.9rem);
+  line-height: 1.55;
+}
+
+.dd-dialog-headline {
+  margin: 0;
+  font-weight: 700;
+}
+
+.dd-dialog-detail {
+  margin: 0;
+  color: var(--dd-dialog-detail-fg, inherit);
+  opacity: var(--dd-dialog-detail-opacity, 0.8);
+}
+
+/* The default button: a second edge, and a dotted ring while it has the focus (Enter presses it) */
+.dd-dialog-default {
+  /* Its bevel kept: the default is always a primary button */
+  box-shadow: 0 0 0 1px var(--dd-dialog-default-edge, currentColor), var(--button-shadow-primary, 0 0 transparent);
+}
+
+.dd-dialog-default:focus-visible,
+.dd-dialog-default:focus {
+  outline: 1px dotted currentColor;
+  outline-offset: -5px;
 }
 
 .dd-dialog-prompt-input {
@@ -59,8 +122,15 @@
 .dd-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.4rem;
-  padding: 0.5rem 0.5rem 0.6rem;
+  gap: 0.6rem;
+  padding: 1.1rem 1rem 1rem;
+}
+
+/* Dialog buttons are small and the same width, as Windows' were (about 75 x 23 at their scale) */
+.dd-dialog-actions .btn {
+  min-width: var(--dd-dialog-btn-w, 6.9rem);
+  padding: 0.3rem 0.75rem;
+  font-size: var(--dd-dialog-fs, 0.9rem);
 }
 
 /* Less motion for people who ask for it (kept, not removed: closing waits for it to end) */

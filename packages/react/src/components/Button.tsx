@@ -17,6 +17,8 @@ export interface ButtonProps {
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** Focused when it appears: a dialog's default button, which Enter presses. */
+  autoFocus?: boolean;
 }
 
 export function Button({
@@ -35,6 +37,7 @@ export function Button({
   children,
   className,
   style,
+  autoFocus,
 }: ButtonProps) {
   const cssVars: CSSProperties = {
     ...(minWidth ? { "--dd-btn-min-w": minWidth } as CSSProperties : {}),
@@ -66,6 +69,7 @@ export function Button({
       data-action={action}
       aria-label={action}
       onClick={disabled || loading ? undefined : onClick}
+      autoFocus={autoFocus}
     >
       {children}
     </button>
