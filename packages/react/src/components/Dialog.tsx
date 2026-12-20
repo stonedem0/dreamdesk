@@ -149,9 +149,9 @@ export function useDialog(): DialogAPI {
 
 /** The icons, drawn as Windows 98's were: an error's red X, a warning's triangle, an i, a question mark. */
 function DialogIconImage({ icon, src }: { icon: DialogIcon; src?: string }) {
-  if (src) return <img className={`dd-dialog-icon dd-dialog-icon--${icon}`} src={src} alt="" width={40} height={40} />;
+  if (src) return <img className={`dd-dialog-icon dd-dialog-icon--${icon}`} src={src} alt="" width={32} height={32} />;
   return (
-    <svg className={`dd-dialog-icon dd-dialog-icon--${icon}`} width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+    <svg className={`dd-dialog-icon dd-dialog-icon--${icon}`} width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
       {icon === "warning" ? (
         <>
           <path className="dd-dialog-icon-fill" d="M20 4L37 35H3Z" strokeLinejoin="round" />

@@ -60,7 +60,7 @@
 
 .dd-dialog-body .dd-dialog-message { padding: 0.4rem 0 0; }
 
-.dd-dialog-icon { flex: none; width: 2.5rem; height: 2.5rem; }
+.dd-dialog-icon { flex: none; width: 2rem; height: 2rem; margin-top: 0.1rem; }
 
 /* An image icon (an app's own art) keeps its shape */
 img.dd-dialog-icon { object-fit: contain; }
@@ -100,14 +100,9 @@ img.dd-dialog-icon { object-fit: contain; }
   opacity: var(--dd-dialog-detail-opacity, 0.8);
 }
 
-/* The default button: a second edge, and a dotted ring while it has the focus (Enter presses it) */
-.dd-dialog-default {
-  /* Its bevel kept: the default is always a primary button */
-  box-shadow: 0 0 0 1px var(--dd-dialog-default-edge, currentColor), var(--button-shadow-primary, 0 0 transparent);
-}
-
-.dd-dialog-default:focus-visible,
-.dd-dialog-default:focus {
+/* The focused button (the default, when the dialog opens: Enter presses it) shows a dotted ring when reached by keyboard */
+.dd-dialog-actions .btn:focus { outline: none; }
+.dd-dialog-actions .btn:focus-visible {
   outline: 1px dotted currentColor;
   outline-offset: -5px;
 }
