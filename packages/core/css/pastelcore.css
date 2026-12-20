@@ -618,9 +618,4 @@ html[data-theme="pastelcore"] *::-webkit-scrollbar-thumb:horizontal {
   }
 }
 
-
-/* Dialogs stand off the desktop with a hard shadow, as the windows' frames are drawn */
-.dd-dialog .dd-win {
-  box-shadow: 4px 4px 0 var(--black, #151820);
-}
 } /* @layer dreamdesk */
