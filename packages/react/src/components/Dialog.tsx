@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   useEffect,
   useCallback,
@@ -84,6 +85,25 @@ export function Dialog({
     }
   }
 
+  // Opening, the default button takes the focus (Enter presses it); closing, the focus goes back where it was,
+  // unless something else took it meanwhile (a window the dialog's button opened)
+  const boxRef = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (isOpen) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && !box?.contains(active)) returnTo.current = active;
+      box?.querySelector<HTMLElement>(".dd-dialog-default")?.focus();
+      return;
+    }
+    const back = returnTo.current;
+    returnTo.current = null;
+    const now = document.activeElement;
+    const focusIsOurs = !now || now === document.body || !!box?.contains(now);
+    if (back?.isConnected && focusIsOurs) back.focus();
+  }, [isOpen]);
+
   useEffect(() => {
     if (!rendered) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -101,6 +121,7 @@ export function Dialog({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
+        ref={boxRef}
         className={["dd-dialog", closing ? "dd-dialog--closing" : "", size !== "sm" ? `dd-dialog--${size}` : "", className].filter(Boolean).join(" ")}
         onClick={(e) => e.stopPropagation()}
         onAnimationEnd={() => { if (closing) setRendered(false); }}
@@ -122,7 +143,6 @@ export function Dialog({
                   key={i}
                   variant={a.variant ?? "ghost"}
                   onClick={a.onClick}
-                  autoFocus={a.isDefault}
                   className={a.isDefault ? "dd-dialog-default" : undefined}
                 >
                   {a.label}

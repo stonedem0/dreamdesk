@@ -191,3 +191,35 @@ describe("DialogProvider — an app's own icons", () => {
     expect(document.querySelector("svg.dd-dialog-icon--info")).toBeInTheDocument();
   });
 });
+
+describe("DialogProvider — the focus", () => {
+  function Typing() {
+    const dialog = useDialog();
+    return (
+      <>
+        <input aria-label="typing" />
+        <button onClick={() => dialog.alert("No program", { icon: "info", detail: "None." })}>open</button>
+        <button onClick={async () => { await dialog.alert("First"); await dialog.alert("Second"); }}>two</button>
+      </>
+    );
+  }
+
+  it("goes back where it was when the dialog closes", async () => {
+    wrap(<Typing />);
+    const input = screen.getByLabelText("typing");
+    input.focus();
+    await act(async () => { fireEvent.click(screen.getByText("open")); });
+    expect(document.activeElement?.textContent).toBe("OK");
+    await act(async () => { fireEvent.click(screen.getByText("OK")); });
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("moves to the next dialog's default button when one follows another", async () => {
+    wrap(<Typing />);
+    screen.getByLabelText("typing").focus();
+    await act(async () => { fireEvent.click(screen.getByText("two")); });
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    expect(screen.getByText("Second")).toBeInTheDocument();
+    expect(document.activeElement?.textContent).toBe("OK");
+  });
+});
