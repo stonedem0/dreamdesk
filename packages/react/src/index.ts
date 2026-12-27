@@ -66,7 +66,7 @@ export type { DrivePropertiesProps } from "./components/DriveProperties";
 export type { StatusBarProps, StatusBarSectionProps } from "./components/StatusBar";
 
 export { Dialog, DialogProvider, useDialog } from "./components/Dialog";
-export type { DialogProps, DialogAction, DialogAPI, DialogChoice } from "./components/Dialog";
+export type { DialogProps, DialogAction, DialogAPI, DialogChoice, DialogIcon, DialogMessageOptions } from "./components/Dialog";
 
 export { TreeView } from "./components/TreeView";
 export type { TreeViewProps, TreeNode } from "./components/TreeView";
