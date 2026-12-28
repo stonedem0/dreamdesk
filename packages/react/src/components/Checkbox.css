@@ -56,29 +56,31 @@
   pointer-events: none;
 }
 
-/* Checkmark */
+/* Checkmark: a 7 × 7 pixel tick, in the middle of the box and in the text's colour */
 .dd-checkbox-input:checked + .dd-checkbox-mark::after {
+  --dd-checkbox-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M0 2h1v3H0zM1 3h1v3H1zM2 4h1v3H2zM3 3h1v3H3zM4 2h1v3H4zM5 1h1v3H5zM6 0h1v3H6z'/%3E%3C/svg%3E");
   content: '';
-  display: block;
   position: absolute;
-  left: 2px;
-  top: 0px;
-  width: 5px;
-  height: 9px;
-  border-right: 2px solid var(--color-text, #000);
-  border-bottom: 2px solid var(--color-text, #000);
-  transform: rotate(45deg) translate(-1px, -2px);
+  left: 3px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  background: var(--color-text, #000);
+  -webkit-mask: var(--dd-checkbox-tick) 0 0 / 100% 100% no-repeat;
+  mask: var(--dd-checkbox-tick) 0 0 / 100% 100% no-repeat;
 }
 
 /* Indeterminate dash */
-.dd-checkbox-box--indeterminate .dd-checkbox-mark::after {
+.dd-checkbox-box--indeterminate .dd-checkbox-input + .dd-checkbox-mark::after {
+  -webkit-mask: none;
+  mask: none;
   content: '';
   display: block;
   position: absolute;
-  left: 2px;
+  left: 3px;
   top: 5px;
   width: 7px;
-  height: 2px;
+  height: 3px;
   background: var(--color-text, #000);
 }
 
